@@ -395,12 +395,12 @@ h2.sh{font-size:20px;font-family:var(--body);font-weight:700}
 <script>
 /* ---------- config & constants ---------- */
 const DEF_CFG={goalATT:2.5,goalDEF:5,assist:2,assistDEF:3,teamGoalATT:0.5,teamGoalCap:0,ownGoal:-2,win:1,csATT:0.5,defStart:1,defPerConceded:1,csDEF:2,
-  feeR1:100,feeR2:0,feeR3:0,feeSeason:0,feeAbsent:0,minATT:0,minDEF:0,uniqMult:1.3,budget:30,squad:3,maxPerTeam:2,captain:2,priceNew:7,priceBase:5,priceSlope:0.5,priceMin:4,priceMax:15,formWeeks:4};
+  feeR1:100,feeR2:0,feeR3:0,feeSeason:0,feeAbsent:0,minATT:0,minDEF:0,uniqMult:1.3,selfPick:1,budget:30,squad:3,maxPerTeam:2,captain:2,priceNew:7,priceBase:5,priceSlope:0.5,priceMin:4,priceMax:15,formWeeks:4};
 const CFG_LABELS=[
  ['goalATT','ประตู (ตัวบุก)'],['goalDEF','ประตู (ตัวรับ)'],['assist','แอสซิสต์ (ตัวบุก)'],['assistDEF','แอสซิสต์ (ตัวรับ)'],['teamGoalATT','ตัวบุก: ทีมยิง (ต่อลูกที่ทีมยิง)'],['teamGoalCap','เพดานทีมยิง (ลูก/แมตช์, 0 = ไม่จำกัด)'],['ownGoal','ทำเข้าประตูตัวเอง'],
  ['win','ทีมชนะ (ต่อแมตช์)'],['csATT','คลีนชีต (ตัวบุก)'],['defStart','แต้มตั้งต้นตัวรับ/แมตช์'],['defPerConceded','ตัวรับเสียแต้ม/ประตูที่โดน'],
  ['csDEF','โบนัสคลีนชีต (ตัวรับ)'],['feeR1','ค่าสนาม: ส่วนลด % อันดับ 1 Fantasy'],['feeR2','ค่าสนาม: ส่วนลด % อันดับ 2'],['feeR3','ค่าสนาม: ส่วนลด % อันดับ 3'],['feeSeason','ค่าสนาม: นับอันดับจาก (0 = GW นั้น, 1 = รวมซีซั่น)'],['feeAbsent','ค่าสนาม: คนเล่น Fantasy ที่ไม่ได้มาเตะช่วยหารด้วย (1 = ใช่, 0 = ไม่)'],['budget','งบต่อสัปดาห์'],['squad','จำนวนนักเตะที่เลือก'],['maxPerTeam','เลือกจากทีมเดียวกันได้ไม่เกิน'],['captain','ตัวคูณกัปตัน'],
- ['uniqMult','ทีม Fantasy: ตัวที่ไม่มีใครเลือกซ้ำ คูณแต้ม (1 = ปิด)'],['minATT','ทีม Fantasy: ต้องมีตัวบุกอย่างน้อย (0 = ไม่บังคับ)'],['minDEF','ทีม Fantasy: ต้องมีตัวรับอย่างน้อย (0 = ไม่บังคับ)'],['priceNew','ราคานักเตะใหม่'],['priceBase','ราคาฐาน'],['priceSlope','ราคาเพิ่ม/แต้มฟอร์ม'],['priceMin','ราคาต่ำสุด'],['priceMax','ราคาสูงสุด'],['formWeeks','ฟอร์มคิดจากกี่สัปดาห์ล่าสุด']];
+ ['selfPick','ทีม Fantasy: เลือกตัวเองได้ (1 = ได้, 0 = ไม่ได้)'],['uniqMult','ทีม Fantasy: ตัวที่ไม่มีใครเลือกซ้ำ คูณแต้ม (1 = ปิด)'],['minATT','ทีม Fantasy: ต้องมีตัวบุกอย่างน้อย (0 = ไม่บังคับ)'],['minDEF','ทีม Fantasy: ต้องมีตัวรับอย่างน้อย (0 = ไม่บังคับ)'],['priceNew','ราคานักเตะใหม่'],['priceBase','ราคาฐาน'],['priceSlope','ราคาเพิ่ม/แต้มฟอร์ม'],['priceMin','ราคาต่ำสุด'],['priceMax','ราคาสูงสุด'],['formWeeks','ฟอร์มคิดจากกี่สัปดาห์ล่าสุด']];
 const BIBS=[{n:'ส้ม',c:'#EE7A2E'},{n:'น้ำเงิน',c:'#2F5BD3'},{n:'ขาว',c:'#F4F4F0'},{n:'ดำ',c:'#26292A'},{n:'เหลือง',c:'#EBC11B'}];
 const POS_TH={ATT:'บุก',DEF:'รับ'};
 const TABS=[['home','ตาราง'],['week','แมตช์'],['team','ทีม Fantasy'],['players','นักเตะ'],['rules','กติกา']];
@@ -781,7 +781,7 @@ function standingsCard(){
 }
 function onboarding(){
   return `<section class="card"><div class="eyebrow">เริ่มต้น</div><h2>ตั้งลีก Fantasy ของก๊วน</h2>
-  <ol class="steps"><li>เพิ่มเพื่อนทุกคนเป็นนักเตะ เลือกตำแหน่งบุกหรือรับ</li><li>วันเตะ สร้างสัปดาห์ เช็คชื่อคนมา แล้วกดจัดทีมอัตโนมัติ</li><li>ทุกคนเลือกนักเตะ 3 คนภายในงบ ก่อนเริ่มเตะ (เลือกตัวเองไม่ได้)</li><li>ใครก็บันทึกผลได้ คนอื่นกดโอเคหรือค้าน ถ้าไม่มีใครค้าน แต้มนับทันที</li></ol>
+  <ol class="steps"><li>เพิ่มเพื่อนทุกคนเป็นนักเตะ เลือกตำแหน่งบุกหรือรับ</li><li>วันเตะ สร้างสัปดาห์ เช็คชื่อคนมา แล้วกดจัดทีมอัตโนมัติ</li><li>ทุกคนเลือกนักเตะ 3 คนภายในงบ ก่อนเริ่มเตะ </li><li>ใครก็บันทึกผลได้ คนอื่นกดโอเคหรือค้าน ถ้าไม่มีใครค้าน แต้มนับทันที</li></ol>
   <div class="row wrapx"><button class="btn pri" data-act="newPlayer">+ เพิ่มนักเตะ</button><button class="btn" data-act="seedDemo">ลองด้วยข้อมูลตัวอย่าง</button></div>
   <p class="small muted" style="margin:0">ข้อมูลตัวอย่างลบทิ้งได้ทีหลังในแท็บกติกา</p></section>`;
 }
@@ -1103,12 +1103,12 @@ function vTeam(){
   const head=`<div class="row wrapx"><select data-change="teamWeekSel" aria-label="เลือกสัปดาห์">${ws.map(x=>`<option value="${x.id}" ${x.id===S.teamWeekId?'selected':''}>${esc(gwLabel(x))}${isLocked(x)?' · ล็อกแล้ว':''}</option>`).join('')||'<option>ยังไม่มีสัปดาห์</option>'}</select></div>`;
   if(!w)return head+`<div class="card empty">ยังไม่มีสัปดาห์ให้เลือกทีม สร้างได้ที่แท็บแมตช์</div>`;
   if(isLocked(w))return head+lockedView(w);
-  if(!S.me)return head+`<div class="card empty"><b>คุณคือใคร?</b><span>เลือกชื่อตัวเองที่มุมขวาบนก่อน ระบบจะได้กันไม่ให้เลือกตัวเอง</span></div>`+sentCard(w);
+  if(!S.me)return head+`<div class="card empty"><b>คุณคือใคร?</b><span>เลือกชื่อตัวเองที่มุมขวาบนก่อน ระบบจะได้รู้ว่าทีมไหนเป็นของคุณ</span></div>`+sentCard(w);
   const cfg=S.config,key=w.id+'_'+S.me,ex=S.picks[key];
   const d=S.draft[w.id]||(S.draft[w.id]=ex?{players:[...ex.players],captain:ex.captain}:{players:[],captain:null});
   d.players=d.players.filter(P);
   const att=(w.attendees||[]);
-  const pool=(att.length?att.map(P).filter(Boolean):roster()).filter(p=>p.id!==S.me&&!p.managerOnly)
+  const pool=(att.length?att.map(P).filter(Boolean):roster()).filter(p=>(cfg.selfPick||p.id!==S.me)&&!p.managerOnly)
     .map(p=>({p,...priceInfo(p.id,w.date)})).sort((a,b)=>b.price-a.price||nm(a.p.id).localeCompare(nm(b.p.id),'th'));
   const cost=d.players.reduce((s,id)=>s+priceInfo(id,w.date).price,0),left=cfg.budget-cost,over=left<0;
   const slots=[...Array(cfg.squad)].map((_,i)=>{const id=d.players[i];if(!id)return `<div class="slot"><span class="muted small">ช่องที่ ${i+1}</span><span class="muted small">ว่าง</span></div>`;
@@ -1264,7 +1264,7 @@ function vRules(){
    <ul class="small" style="margin:0;padding-left:18px;display:grid;gap:4px">
     <li>ผู้เล่นยืมตัวไม่ได้แต้ม แต่ประตูที่ยิงยังนับในสกอร์ คนในก๊วนที่ยืนโกลแมตช์ไหน ไม่ได้แต้มแมตช์นั้น</li>
     ${(+c.uniqMult||1)>1?`<li>ตัวที่ไม่มีใครเลือกซ้ำใน GW นั้น (มีเราเลือกคนเดียว) ได้แต้ม ×${fmt(c.uniqMult)} คูณต่อจากกัปตันด้วย</li>`:''}
-    <li>เลือก ${c.squad} คนต่อสัปดาห์${(+c.minATT||+c.minDEF)?` (บุกอย่างน้อย ${c.minATT||0} รับอย่างน้อย ${c.minDEF||0})`:''} งบ ${c.budget} ห้ามเลือกตัวเอง เลือกจากทีมเดียวกันได้ไม่เกิน ${c.maxPerTeam} คน (นับตามทีมที่จัดในสัปดาห์นั้น) ${c.captain>1?`กัปตันได้แต้ม ×${fmt(c.captain)}`:''}</li>
+    <li>เลือก ${c.squad} คนต่อสัปดาห์${(+c.minATT||+c.minDEF)?` (บุกอย่างน้อย ${c.minATT||0} รับอย่างน้อย ${c.minDEF||0})`:''} งบ ${c.budget}${c.selfPick?' เลือกตัวเองได้':' ห้ามเลือกตัวเอง'} เลือกจากทีมเดียวกันได้ไม่เกิน ${c.maxPerTeam} คน (นับตามทีมที่จัดในสัปดาห์นั้น) ${c.captain>1?`กัปตันได้แต้ม ×${fmt(c.captain)}`:''}</li>
     <li>ราคา = ${fmt(c.priceBase)} + ${fmt(c.priceSlope)}×ฟอร์ม (ปัดเศษ, ${c.priceMin}–${c.priceMax}) คนใหม่ราคา ${c.priceNew}</li>
     <li>แอดมินกด "ปิด GW" หลังเตะครบ แล้วแต้ม GW นั้นจะล็อกถาวร ไม่เปลี่ยนตามการโหวต การย้ายคน หรือการปรับค่าแต้มทีหลัง</li>
     <li>ปรับตำแหน่งบุก/รับเฉพาะ GW ได้ในหน้าแมตช์ (กดป้ายหน้าชื่อในการ์ดทีม) จนกว่าจะล็อก ไม่กระทบตำแหน่งปกติในโปรไฟล์</li>
