@@ -268,6 +268,11 @@ td.r,th.r{text-align:right}
 .poppill{position:relative;display:inline-flex;align-items:center;width:64px;height:18px;border-radius:99px;background:var(--sunk);overflow:hidden;flex:none}
 .poppill i{position:absolute;inset:0 auto 0 0;background:var(--warn-soft);border-right:2px solid var(--warn)}
 .poppill b{position:relative;font-size:11px;padding-left:7px;font-variant-numeric:tabular-nums}
+.uqbox{display:flex;gap:14px;align-items:flex-start;padding:14px;border-radius:14px;background:var(--warn-soft);border:1.5px solid var(--warn)}
+.uqx{flex:none;font-family:var(--display);font-weight:700;font-size:30px;line-height:1;color:var(--warn);background:var(--surface);border-radius:12px;padding:10px 10px;min-width:64px;text-align:center}
+.uqt{display:grid;gap:4px;font-size:14px;min-width:0}
+.uqt b{font-size:16px}
+.uqeg{font-size:14px}.uqeg b{color:var(--warn);font-size:15px}
 /* match page: steps, big touch targets */
 :root{--score:#9A6A00}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--score:#F2C14E}}
@@ -1126,6 +1131,7 @@ function vTeam(){
   const pn=posNeed(w,d.players,cfg),posOk=!pn.needA&&!pn.needD,hasRule=(+cfg.minATT||0)+(+cfg.minDEF||0)>0;
   const ok=d.players.length===cfg.squad&&!over&&!ovf.length&&posOk&&(cfg.captain<=1||d.players.includes(d.captain));
   return head+`<section class="card"><div class="sec-h"><div><div class="eyebrow">${esc(thDate(w.date,true))}</div><h2>ทีม Fantasy ของ ${esc(nm(S.me))}</h2></div>${ex?'<span class="pill ok">บันทึกแล้ว</span>':'<span class="pill warn">ยังไม่ได้ส่งทีม</span>'}</div>
+   ${uniqCallout(cfg)}
    <div class="budget"><div class="row small"><span class="grow">ใช้ไป <b class="tn">${cost}</b> / ${cfg.budget}</span><b class="tn" style="color:${over?'var(--bad)':'var(--good)'}">${over?'เกินงบ '+(-left):'เหลือ '+left}</b></div><div class="bar ${over?'over':''}"><i style="width:${clamp(cost/cfg.budget*100,0,100)}%"></i></div></div>
    ${hasRule?`<div class="row wrapx small"><span class="pill ${pn.needA?'warn':'ok'}">บุก ${pn.a}${cfg.minATT?'/'+cfg.minATT:''}</span><span class="pill ${pn.needD?'warn':'ok'}">รับ ${pn.d}${cfg.minDEF?'/'+cfg.minDEF:''}</span><span class="muted">ต้องมีบุกอย่างน้อย ${cfg.minATT||0} · รับอย่างน้อย ${cfg.minDEF||0}</span></div>`:''}
    <div class="slots">${slots}</div>
@@ -1145,6 +1151,12 @@ function marketHistory(w,n=6){
   return {past,of:id=>{const pts=past.map(x=>{const r=c.byWeek[x.id][id];return r&&r.mp?r.pts:null});
     const rates=pop.map(q=>q.n?(q.o[id]||0)/q.n:null);const rr=rates.filter(v=>v!=null).slice(-4);
     return {pts,rates,rate:rr.length?rr.reduce((s2,v)=>s2+v,0)/rr.length:null}}}}
+// the "nobody else picked them" bonus, spelled out with real numbers so people get it at a glance
+function uniqCallout(c,compact){const m=+c.uniqMult||1;if(m<=1)return '';const cap=+c.captain||1,f=v=>fmt(Math.round(v*10)/10);
+  return `<div class="uqbox"><div class="uqx">×${fmt(m)}</div><div class="uqt"><b>เลือกตัวที่ไม่มีใครเลือกซ้ำ ได้แต้ม ×${fmt(m)}</b>
+   <span>ถ้า GW นี้มีคุณเลือกนักเตะคนนั้นอยู่คนเดียว แต้มของเขาในทีมคุณคูณ ${fmt(m)}${cap>1?` · เป็นกัปตันด้วย ได้ ×${fmt(cap)} × ${fmt(m)} = ×${f(cap*m)}`:''}</span>
+   <span class="uqeg">เช่น ได้ 10 แต้ม → <b>${f(10*m)}</b>${cap>1?` · ถ้าเป็นกัปตัน 10 → <b>${f(10*cap*m)}</b> (ปกติ ${f(10*cap)})`:''}</span>
+   ${compact?'':`<span class="small muted">ทีมคนอื่นซ่อนไว้จนเริ่มเตะ ต้องเดาเอา · ดูปุ่ม "คนเลือกน้อย" ในตลาดนักเตะช่วยได้</span>`}</div></div>`}
 // one scale for everyone (mx), so bars compare across players
 function formSpark(pts,mx){
   const W=6*14,H=30;mx=Math.max(4,mx||0);
@@ -1276,7 +1288,7 @@ function openPlayerForm(pid,onNew){
 function vRules(){
   const c=S.config,rowD=[0,1,2,3,4,5].map(g=>`<td class="r num">${fmt(c.defStart-c.defPerConceded*g+(g===0?c.csDEF:0))}</td>`).join('');
   const hasDemo=['players','weeks','matches','picks'].some(k=>Object.values(S[k]).some(x=>x.demo));
-  return `<section class="card"><h2>วิธีคิดแต้ม (ต่อแมตช์)</h2>
+  return `${(+c.uniqMult||1)>1?`<section class="card"><h2>โบนัสทีม Fantasy</h2>${uniqCallout(c,true)}<p class="small muted" style="margin:0">นับตอนทีมล็อก (เริ่มแมตช์แรก) · ใช้กับทุกตำแหน่ง · แอดมินปรับตัวคูณได้ที่ช่อง "ตัวที่ไม่มีใครเลือกซ้ำ คูณแต้ม" (ใส่ 1 = ปิด)</p></section>`:''}<section class="card"><h2>วิธีคิดแต้ม (ต่อแมตช์)</h2>
    <div class="tbl-wrap"><table><thead><tr><th>เหตุการณ์</th><th class="r">ตัวบุก</th><th class="r">ตัวรับ</th></tr></thead><tbody>
     <tr><td>ยิงประตู</td><td class="r num">${sgn(c.goalATT)}</td><td class="r num">${sgn(c.goalDEF)}</td></tr>
     <tr><td>แอสซิสต์</td><td class="r num">${sgn(c.assist)}</td><td class="r num">${sgn(c.assistDEF??c.assist)}</td></tr>
