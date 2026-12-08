@@ -262,6 +262,12 @@ td.r,th.r{text-align:right}
 .sentrow{display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 6px;border-bottom:1px solid var(--line)}
 .sentrow:last-child{border-bottom:0}
 .uq{font-size:11px;font-weight:700;color:var(--warn);background:var(--warn-soft);padding:1px 6px;border-radius:99px;white-space:nowrap}
+.mksort{display:flex;width:100%}.mksort button{flex:1;white-space:nowrap;padding:8px 6px}
+.mkinfo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+.spark{display:block;flex:none}
+.poppill{position:relative;display:inline-flex;align-items:center;width:64px;height:18px;border-radius:99px;background:var(--sunk);overflow:hidden;flex:none}
+.poppill i{position:absolute;inset:0 auto 0 0;background:var(--warn-soft);border-right:2px solid var(--warn)}
+.poppill b{position:relative;font-size:11px;padding-left:7px;font-variant-numeric:tabular-nums}
 /* match page: steps, big touch targets */
 :root{--score:#9A6A00}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--score:#F2C14E}}
@@ -1108,8 +1114,11 @@ function vTeam(){
   const d=S.draft[w.id]||(S.draft[w.id]=ex?{players:[...ex.players],captain:ex.captain}:{players:[],captain:null});
   d.players=d.players.filter(P);
   const att=(w.attendees||[]);
+  const mh=marketHistory(w),srt=S.mkSort||'price';
   const pool=(att.length?att.map(P).filter(Boolean):roster()).filter(p=>(cfg.selfPick||p.id!==S.me)&&!p.managerOnly)
-    .map(p=>({p,...priceInfo(p.id,w.date)})).sort((a,b)=>b.price-a.price||nm(a.p.id).localeCompare(nm(b.p.id),'th'));
+    .map(p=>({p,...priceInfo(p.id,w.date),h:mh.of(p.id)}))
+    .sort((a,b)=>(srt==='form'?((b.form??-99)-(a.form??-99)):srt==='pop'?((b.h.rate??-1)-(a.h.rate??-1)):srt==='diff'?((a.h.rate??0)-(b.h.rate??0))||((b.form??-99)-(a.form??-99)):0)||b.price-a.price||nm(a.p.id).localeCompare(nm(b.p.id),'th'));
+  const spMax=Math.max(4,...pool.flatMap(x=>x.h.pts.filter(v=>v!=null)));
   const cost=d.players.reduce((s,id)=>s+priceInfo(id,w.date).price,0),left=cfg.budget-cost,over=left<0;
   const slots=[...Array(cfg.squad)].map((_,i)=>{const id=d.players[i];if(!id)return `<div class="slot"><span class="muted small">ช่องที่ ${i+1}</span><span class="muted small">ว่าง</span></div>`;
     return `<div class="slot f"><button class="slot-x" data-act="pick" data-pid="${id}" aria-label="เอา ${esc(nm(id))} ออก">×</button><div style="display:grid;justify-items:center;gap:4px">${avatar(id,'m')}${posTag(P(id))}</div><div class="n">${esc(nm(id))}</div><div class="row" style="justify-content:center"><span class="num">${priceInfo(id,w.date).price}</span>${cfg.captain>1?`<button class="cap" data-act="cap" data-pid="${id}" aria-pressed="${d.captain===id}">C ×${fmt(cfg.captain)}</button>`:''}</div></div>`}).join('');
@@ -1124,8 +1133,25 @@ function vTeam(){
    <span class="small muted grow">${d.players.length===cfg.squad&&!posOk?`ต้องมี${pn.needA?'ตัวบุก':'ตัวรับ'}อีก ${pn.needA||pn.needD} คน`:ovf.length?`เลือกจาก${esc(teamName(w,ovf[0]))}เกิน ${cfg.maxPerTeam} คน (ทีมอาจถูกจัดใหม่) เปลี่ยนคนก่อนส่ง`:d.players.length<cfg.squad?`เลือกอีก ${cfg.squad-d.players.length} คน`:over?'เกินงบ เปลี่ยนตัวที่ถูกกว่า':cfg.captain>1&&!d.players.includes(d.captain)?'กดปุ่ม C เลือกกัปตัน 1 คน':'พร้อมส่ง แก้ได้จนกว่าจะล็อก'}</span></div></section>
   ${sentCard(w)}
   <section class="card"><div class="sec-h"><h2>ตลาดนักเตะ</h2><span class="small muted">${att.length?'เฉพาะคนที่เช็คชื่อมาสัปดาห์นี้':'ยังไม่เช็คชื่อ จึงแสดงทุกคน'}</span></div>
-   <div class="list" style="gap:2px">${pool.map(({p,price,form})=>`<button class="pk" data-act="pick" data-pid="${p.id}" aria-pressed="${d.players.includes(p.id)}" style="grid-template-columns:auto 1fr auto"><span>${avatar(p.id,'m')}</span><span>${posTagW(w,p.id,false)} <b>${esc(nm(p.id))}</b>${teamIdxOf(w,p.id)>=0?` <span class="small muted" style="white-space:nowrap">${bibEl(w,teamIdxOf(w,p.id))} ${esc(teamName(w,teamIdxOf(w,p.id)))}</span>`:''}<br><span class="small muted">${form==null?'ยังไม่มีฟอร์ม':'ฟอร์ม '+fmt(form)+' แต้ม/สัปดาห์'}</span></span><span class="price">${price}</span></button>`).join('')||'<div class="empty small">ไม่มีนักเตะให้เลือก</div>'}</div></section>`;
+   <div class="seg sm mksort" role="group" aria-label="เรียงตาม">${[['price','ราคา'],['form','ฟอร์ม'],['pop','คนเลือกเยอะ'],['diff','คนเลือกน้อย']].map(([k,l])=>`<button data-act="mkSort" data-v="${k}" aria-pressed="${srt===k}">${l}</button>`).join('')}</div>
+   <p class="small muted" style="margin:0">กราฟ = แต้มใน ${mh.past.length} GW ล่าสุด (ขีดเทา = ไม่ได้มาเตะ) · % = สัดส่วนทีม Fantasy ที่เลือกคนนี้ เฉลี่ย 4 GW ล่าสุด${(+cfg.uniqMult||1)>1?` · ตัวที่ไม่มีใครเลือกซ้ำได้ ×${fmt(cfg.uniqMult)}`:''}</p>
+   <div class="list" style="gap:2px">${pool.map(({p,price,form,h})=>`<button class="pk" data-act="pick" data-pid="${p.id}" aria-pressed="${d.players.includes(p.id)}" style="grid-template-columns:auto 1fr auto"><span>${avatar(p.id,'m')}</span><span>${posTagW(w,p.id,false)} <b>${esc(nm(p.id))}</b>${teamIdxOf(w,p.id)>=0?` <span class="small muted" style="white-space:nowrap">${bibEl(w,teamIdxOf(w,p.id))} ${esc(teamName(w,teamIdxOf(w,p.id)))}</span>`:''}<br><span class="small muted">${form==null?'ยังไม่มีฟอร์ม':'ฟอร์ม '+fmt(form)+' แต้ม/สัปดาห์'}</span>
+     <span class="mkinfo">${h.pts.some(v=>v!=null)?formSpark(h.pts,spMax):''}${h.rate!=null?`<span class="poppill" title="${popLbl(h.rate)}"><i style="width:${Math.round(h.rate*100)}%"></i><b>${Math.round(h.rate*100)}%</b></span><span class="small muted">เลือก</span>`:''}</span></span><span class="price">${price}</span></button>`).join('')||'<div class="empty small">ไม่มีนักเตะให้เลือก</div>'}</div></section>`;
 }
+// past form and popularity for the transfer market: points in each of the last GWs, and the share of fantasy teams that picked them
+function marketHistory(w,n=6){
+  const c=calc(),past=Object.values(S.weeks).filter(x=>x.date<w.date&&c.byWeek[x.id]&&matchesOf(x.id).some(counts)).sort((a,b)=>a.date<b.date?-1:1).slice(-n);
+  const pop=past.map(x=>{const pk=isLocked(x)?Object.values(S.picks).filter(k=>k.weekId===x.id&&!k.demo&&k.players):[];const o={};for(const k of pk)for(const id of k.players)o[id]=(o[id]||0)+1;return {n:pk.length,o}});
+  return {past,of:id=>{const pts=past.map(x=>{const r=c.byWeek[x.id][id];return r&&r.mp?r.pts:null});
+    const rates=pop.map(q=>q.n?(q.o[id]||0)/q.n:null);const rr=rates.filter(v=>v!=null).slice(-4);
+    return {pts,rates,rate:rr.length?rr.reduce((s2,v)=>s2+v,0)/rr.length:null}}}}
+// one scale for everyone (mx), so bars compare across players
+function formSpark(pts,mx){
+  const W=6*14,H=30;mx=Math.max(4,mx||0);
+  const bars=pts.map((v,i)=>{const x=(6-pts.length+i)*14+2;if(v==null)return `<rect x="${x}" y="${H-3}" width="10" height="2" rx="1" fill="var(--line)"/>`;
+    const h=Math.max(2,Math.min(1,Math.abs(v)/mx)*(H-6));return `<rect x="${x}" y="${v>=0?H-2-h:H-2}" width="10" height="${v>=0?h:Math.min(h,4)}" rx="2" fill="${v>=0?'var(--turf)':'var(--bad)'}"><title>${fmt(v)} แต้ม</title></rect>`}).join('');
+  return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${bars}</svg>`}
+const popLbl=r=>r==null?'':r>=.5?'ฮิตมาก':r>=.25?'ฮิต':r>0?'มีคนเลือกบ้าง':'แทบไม่มีใครเลือก';
 // who has sent a team for this GW (lineups stay hidden until the GW locks)
 function sentCard(w){
   const sent=Object.values(S.picks).filter(k=>k.weekId===w.id&&!k.demo&&P(k.manager));
@@ -1776,6 +1802,7 @@ const ACT={
   exportFx:el=>openSchedule(el.dataset.w),
   exportStats:el=>openPlayerStats(el.dataset.w),
   exportStand:()=>openStandings(),
+  mkSort:el=>{S.mkSort=el.dataset.v;render()},
   standTheme:el=>{lsSet('f7_schedTheme',el.dataset.v);openStandings()},
   koFlip:async el=>{const m=S.matches[el.dataset.m],w=S.weeks[m.weekId],cur=kickoffs(w)[m.id];await save(()=>store.merge('matches',m.id,{ko:cur==='a'?'b':'a'}),'สลับทีมที่เขี่ยก่อนแล้ว')},
   feeSheet:()=>openSheet({k:'fee'}),
