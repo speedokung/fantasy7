@@ -1061,7 +1061,10 @@ function sheetPlayer(w,pid){
    <div class="g2">${(w.teams||[]).map((t,j)=>{const b=teamBalance(w,t);return `<button class="tile tl" data-act="psMove" data-pid="${pid}" data-t="${j}" ${j===ti?'disabled aria-current="true"':''}>${bibEl(w,j)}<span class="grow"><b>${esc(t.name)}</b><span class="small muted">${(t.players||[]).filter(P).length} คน · บุก ${b.a} รับ ${b.d}</span></span>${j===ti?'<span class="small">อยู่ทีมนี้</span>':''}</button>`}).join('')}</div>
    <span class="lbl">สลับตำแหน่งเฉพาะ GW นี้</span>
    ${locked?`<div class="small muted">GW นี้ล็อกแล้ว เปลี่ยนตำแหน่งไม่ได้</div>`:`<button class="gi group" data-act="psPos" data-pid="${pid}"><span class="grow">เปลี่ยนเป็นตัว${POS_TH[other]}<span class="sub">${after?`${esc(teamName(w,ti))} จะเป็น บุก ${after.a} · รับ ${after.d}${Math.abs(after.a-after.d)<=1?' ✓ สมดุล':' (ไม่สมดุล)'}`:'มีผลเฉพาะ GW นี้'}</span></span><span class="pos ${other}">${POS_TH[other]}</span></button>`}
-   ${ti>=0?`<button class="btn danger bigbtn" data-act="psMove" data-pid="${pid}" data-t="-1">เอาออกจากทีม</button>`:''}`;
+   ${ti>=0?`<button class="btn danger bigbtn" data-act="psMove" data-pid="${pid}" data-t="-1">เอาออกจากทีม</button>`:''}
+   ${(w.attendees||[]).includes(pid)&&!w.closed?(matchesOf(w.id).some(m=>(m.played||m.live)&&(m.roster?.a||[]).concat(m.roster?.b||[]).includes(pid))
+     ?`<div class="small muted">เช็คชื่อออกไม่ได้ เพราะลงเตะไปแล้วใน GW นี้</div>`
+     :`<button class="btn danger bigbtn" data-act="psOut" data-pid="${pid}">ไม่มาแล้ว · เช็คชื่อออก <span class="adm">แอดมิน</span></button>`):''}`;
 }
 function sheetMatch(w,mid){
   const m=S.matches[mid];if(!m||m.weekId!==w.id)return '';
@@ -1936,6 +1939,9 @@ const ACT={
   mSheet:el=>openSheet({k:'match',mid:el.dataset.m}),
   manage:()=>{S.nm=null;openSheet({k:'manage'})},
   sheetClose:()=>closeSheet(),
+  psOut:el=>{const pid=el.dataset.pid;withAdmin(async()=>{const w=S.weeks[S.weekId];
+    const teams=clone(w.teams||[]);teams.forEach(t=>t.players=(t.players||[]).filter(x=>x!==pid));
+    closeSheet();return save(()=>store.merge('weeks',w.id,{attendees:(w.attendees||[]).filter(x=>x!==pid),teams}),'เช็คชื่อ '+nm(pid)+' ออกแล้ว')})},
   psMove:async el=>{const w=S.weeks[S.weekId],pid=el.dataset.pid,to=+el.dataset.t,teams=clone(w.teams);teams.forEach(t=>t.players=(t.players||[]).filter(x=>x!==pid));if(to>=0)teams[to].players.push(pid);
     closeSheet();await save(()=>store.merge('weeks',w.id,{teams}),to>=0?nm(pid)+' → '+teams[to].name:'เอา '+nm(pid)+' ออกจากทีมแล้ว')},
   psPos:async el=>{const w=S.weeks[S.weekId],id=el.dataset.pid;if(posLocked(w)||w.closed){toast('GW นี้ล็อกแล้ว เปลี่ยนตำแหน่งไม่ได้',true);return}
