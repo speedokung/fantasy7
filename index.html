@@ -436,7 +436,7 @@ const S={players:{},weeks:{},matches:{},picks:{},config:{...DEF_CFG},me:lsGet('f
 let API=false,ver=0,srvVer=-1;const RAW={players:{},weeks:{},matches:{},picks:{},config:{}};
 function ingest(col,map){
   const out={};for(const [k,v] of Object.entries(map))out[k]={...v,id:k};
-  if(col==='config')S.config={...DEF_CFG,...(map.scoring||{})};else S[col]=out;
+  if(col==='config'){S.config={...DEF_CFG,...(map.scoring||{})};S.seasonsDoc=map.seasons||null}else S[col]=out;
   ver++;schedule();
 }
 const strip=d=>{const {id,...r}=d;return r};
@@ -602,7 +602,7 @@ function matchPoints(m,w,cfg){
 }
 let C=null;
 function calc(){
-  if(C&&C.v===ver)return C;
+  const vs=viewSeason().id;if(C&&C.v===ver&&C.sid===vs)return C;
   const cfg=S.config,byWeek={},season={};
   for(const m of Object.values(S.matches)){
     if(!counts(m))continue;const w=S.weeks[m.weekId];if(!w)continue;
@@ -610,8 +610,8 @@ function calc(){
     for(const [pid,st] of Object.entries(matchPoints(m,w,wcfg(w)))){addStat(bw[pid]||(bw[pid]=blank()),st)}
   }
   const weeksAsc=Object.values(S.weeks).sort((a,b)=>a.date<b.date?-1:1);
-  for(const w of weeksAsc)for(const [pid,st] of Object.entries(byWeek[w.id]||{})){const s=season[pid]||(season[pid]={...blank(),wk:0});addStat(s,st);s.wk++}
-  C={v:ver,byWeek,season,weeksAsc,priceCache:{}};return C;
+  for(const w of weeksAsc){if(seasonOfDate(w.date).id!==vs)continue;for(const [pid,st] of Object.entries(byWeek[w.id]||{})){const s=season[pid]||(season[pid]={...blank(),wk:0});addStat(s,st);s.wk++}}
+  C={v:ver,sid:vs,byWeek,season,weeksAsc,priceCache:{}};return C;
 }
 function priceInfo(pid,beforeDate){
   const c=calc(),key=pid+'|'+beforeDate;if(c.priceCache[key])return c.priceCache[key];
@@ -642,8 +642,17 @@ const P=id=>S.players[id];
 const nm=id=>id==='loan'?'ผู้เล่นยืมตัว':(P(id)?(P(id).nick||P(id).name):'(ลบแล้ว)');
 const roster=()=>Object.values(S.players).filter(p=>!p.managerOnly).sort((a,b)=>(a.pos===b.pos?0:a.pos==='ATT'?-1:1)||nm(a.id).localeCompare(nm(b.id),'th'));
 const weeksDesc=()=>Object.values(S.weeks).sort((a,b)=>a.date<b.date?1:-1);
-const gwNo=w=>Object.values(S.weeks).filter(x=>x.date<=w.date).length;
-const gwLabel=w=>'GW'+gwNo(w)+' · '+thDate(w.date);
+/* ----- seasons ----- */
+// a season runs from its start date until the next one starts; with none set up, everything is Season 1
+function seasons(){const l=(S.seasonsDoc?.list||[]).filter(x=>x&&x.id&&x.start).slice().sort((a,b)=>a.start<b.start?-1:1);
+  return l.length?l:[{id:'s1',name:'Season 1',start:'0000-00-00'}]}
+function seasonOfDate(d){const l=seasons();let r=l[0];for(const x of l)if(x.start<=d)r=x;return r}
+const curSeason=()=>{const l=seasons();return l[l.length-1]};
+const viewSeason=()=>seasons().find(x=>x.id===S.seasonView)||curSeason();
+const inSeason=(wid,se)=>{const w=S.weeks[wid];return !!w&&seasonOfDate(w.date).id===se.id};
+const seasonWeeks=se=>Object.values(S.weeks).filter(w=>seasonOfDate(w.date).id===se.id).sort((a,b)=>a.date<b.date?-1:1);
+const gwNo=w=>{const sid=seasonOfDate(w.date).id;return Object.values(S.weeks).filter(x=>x.date<=w.date&&seasonOfDate(x.date).id===sid).length};
+const gwLabel=w=>{const se=seasonOfDate(w.date);return (seasons().length>1&&se.id!==curSeason().id?se.name+' · ':'')+'GW'+gwNo(w)+' · '+thDate(w.date)};
 const matchesOf=wid=>Object.values(S.matches).filter(m=>m.weekId===wid).sort((a,b)=>(a.order??0)-(b.order??0)||(a.at||0)-(b.at||0));
 const weekStarted=w=>!!w&&matchesOf(w.id).some(m=>m.played||m.live);
 const posLocked=w=>!!w&&(w.locked||weekStarted(w));
@@ -700,12 +709,13 @@ function vHome(){
       <div class="row wrapx">${!locked?`<button class="btn pri" data-act="goTeam" data-w="${w.id}">${mine?'แก้ทีม Fantasy ของฉัน':'เลือกทีม Fantasy'}</button>`:`<button class="btn" data-act="goTeam" data-w="${w.id}">ดูแต้มทีม Fantasy</button>`}
       <button class="btn" data-act="tab" data-k="week">ไปหน้าแมตช์</button>${matchesOf(w.id).some(counts)?`<button class="btn" data-act="gwSummary" data-w="${w.id}">สรุป GW</button>`:''}</div></section>`);
   }
+  out.push(seasonCard());
   out.push(standingsCard());
   // leaderboard
   const mgr={};
-  for(const pk of Object.values(S.picks)){const wk=S.weeks[pk.weekId];if(!wk||!isLocked(wk))continue;const m=mgr[pk.manager]||(mgr[pk.manager]={id:pk.manager,total:0,wk:0,best:0,last:null,lastDate:''});const pts=pickPts(pk);m.total+=pts;m.wk++;m.best=Math.max(m.best,pts);if(wk.date>m.lastDate){m.lastDate=wk.date;m.last=pts}}
+  const vse=viewSeason();for(const pk of Object.values(S.picks)){const wk=S.weeks[pk.weekId];if(!wk||!isLocked(wk)||pk.demo||!inSeason(wk.id,vse))continue;const m=mgr[pk.manager]||(mgr[pk.manager]={id:pk.manager,total:0,wk:0,best:0,last:null,lastDate:''});const pts=pickPts(pk);m.total+=pts;m.wk++;m.best=Math.max(m.best,pts);if(wk.date>m.lastDate){m.lastDate=wk.date;m.last=pts}}
   const rows=Object.values(mgr).sort((a,b)=>b.total-a.total);
-  out.push(`<section class="card"><div class="sec-h"><h2>ตารางคะแนนผู้จัดการ</h2><span class="small muted">รวมทั้งซีซั่น</span></div>
+  out.push(`<section class="card"><div class="sec-h"><h2>ตารางคะแนนผู้จัดการ</h2><span class="small muted">รวม ${esc(vse.name)}</span></div>
    ${rows.length?`<div class="list">${rows.map((r,i)=>`<div class="li ${i===0?'top1':''}"><div class="rk">${i+1}</div><div><div class="nm nmrow">${avatar(r.id,'s')}<span>${esc(nm(r.id))}${r.id===S.me?' <span class="small muted">(คุณ)</span>':''}</span></div><div class="sub tn">${r.wk} สัปดาห์ · ล่าสุด ${fmt(r.last)} · ดีสุด ${fmt(r.best)}</div></div><div class="val big tn">${fmt(r.total)}</div></div>`).join('')}</div>`
    :`<div class="empty small">ยังไม่มีแต้ม ตารางจะขึ้นหลังล็อกทีมและบันทึกผลแมตช์แรก</div>`}</section>`);
   // top players
@@ -729,12 +739,12 @@ function standings(wids){
 const ppgTxt=v=>v.toFixed(2);
 function openStandings(){
   const sea=S.standWeek==='season',w=S.weeks[S.standWeek];
-  const played=weeksDesc().filter(x=>matchesOf(x.id).some(counts));
+  const played=weeksDesc().filter(x=>inSeason(x.id,viewSeason())&&matchesOf(x.id).some(counts));
   const wids=sea?played.map(x=>x.id):[S.standWeek];
   if(!standings(wids).some(r=>r.p)){toast('ยังไม่มีผลที่นับแต้ม',true);return}
   const light=lsGet('f7_schedTheme')==='light';
   const tog=`<div class="seg" role="group" aria-label="สีพื้นหลัง"><button data-act="standTheme" data-v="dark" aria-pressed="${!light}">พื้นเข้ม</button><button data-act="standTheme" data-v="light" aria-pressed="${light}">พื้นขาว</button></div>`;
-  const label=sea?'ทั้งซีซั่น':'GW'+gwNo(w);
+  const label=sea?viewSeason().name:'GW'+gwNo(w);
   showImage(()=>drawStandings(wids,sea,light),`7s-standings-${sea?'season':'GW'+gwNo(w)}${light?'-light':''}.png`,'ตารางคะแนนทีม '+label,tog)}
 async function drawStandings(wids,sea,light){
   const K=light
@@ -750,7 +760,7 @@ async function drawStandings(wids,sea,light){
   g.fillStyle=K.turf;g.fillRect(0,0,W,10);let y=74;
   txt('7s FANTASY',PAD,y,{font:`700 30px ${FD}`,color:K.turf});
   y+=76;txt('ตารางคะแนนทีม',PAD,y,{font:`700 72px ${FD}`});
-  y+=50;txt(sea?(ws.length?`ทั้งซีซั่น · GW${gwNo(ws[0])}–GW${gwNo(ws[ws.length-1])}`:'ทั้งซีซั่น'):`GW${gwNo(ws[0])} · ${thDate(ws[0].date,true)}`,PAD,y,{font:`500 30px ${FB}`,color:K.muted});
+  y+=50;txt(sea?(ws.length?`${viewSeason().name} · GW${gwNo(ws[0])}–GW${gwNo(ws[ws.length-1])}`:viewSeason().name):`GW${gwNo(ws[0])} · ${thDate(ws[0].date,true)}`,PAD,y,{font:`500 30px ${FB}`,color:K.muted});
   y+=56;
   // columns: right edges
   const C=[['P',560],['W',620],['D',676],['L',732],['GD',812],['แต้ม',902],['แต้ม/เกม',W-PAD-20]];
@@ -772,7 +782,7 @@ async function drawStandings(wids,sea,light){
   const out=document.createElement('canvas');out.width=W;out.height=y;out.getContext('2d').drawImage(cv,0,0);return out;
 }
 function standingsCard(){
-  const all=weeksDesc();
+  const all=weeksDesc().filter(w=>inSeason(w.id,viewSeason()));
   if(!all.length)return '';
   const played=all.filter(w=>matchesOf(w.id).some(counts));
   if(!S.standWeek||(S.standWeek!=='season'&&!S.weeks[S.standWeek]))S.standWeek=(played[0]||all[0]).id;
@@ -784,7 +794,7 @@ function standingsCard(){
   const cur=S.weeks[S.standWeek];
   const note=S.standWeek!=='season'&&cur&&!matchesOf(cur.id).some(counts)?`<div class="small muted">GW นี้ยังไม่มีผลที่นับแต้ม</div>`:'';
   return `<section class="card"><div class="sec-h"><h2>ตารางคะแนนทีม</h2>
-    <div class="row">${nav}<select data-change="standWeek" aria-label="เลือกช่วง"><option value="season" ${S.standWeek==='season'?'selected':''}>ทั้งซีซั่น</option>${all.map(w=>`<option value="${w.id}" ${w.id===S.standWeek?'selected':''}>${esc(gwLabel(w))}</option>`).join('')}</select>${navR}</div></div>
+    <div class="row">${nav}<select data-change="standWeek" aria-label="เลือกช่วง"><option value="season" ${S.standWeek==='season'?'selected':''}>ทั้ง${esc(viewSeason().name)}</option>${all.map(w=>`<option value="${w.id}" ${w.id===S.standWeek?'selected':''}>${esc(gwLabel(w))}</option>`).join('')}</select>${navR}</div></div>
    ${note}${rows.length?`<div class="tbl-wrap"><table><thead><tr><th>#</th><th>ทีม</th><th class="r" title="แข่ง">P</th><th class="r" title="ชนะ">W</th><th class="r" title="เสมอ">D</th><th class="r" title="แพ้">L</th><th class="r" title="ยิงได้">GF</th><th class="r" title="เสีย">GA</th><th class="r" title="ผลต่างประตู">GD</th><th class="r">แต้ม</th><th class="r" title="แต้มต่อเกม">/เกม</th></tr></thead><tbody>
    ${rows.map((r,i)=>`<tr><td class="tn muted">${i+1}</td><td><span class="row" style="gap:6px"><span class="bib" style="background:${r.color}"></span>${esc(r.name)}</span></td><td class="r tn">${r.p}</td><td class="r tn">${r.w}</td><td class="r tn">${r.d}</td><td class="r tn">${r.l}</td><td class="r tn">${r.gf}</td><td class="r tn">${r.ga}</td><td class="r tn">${r.gd>0?'+':''}${r.gd}</td><td class="r num">${r.pts}</td><td class="r tn ${S.standWeek==='season'?'num':'muted'}">${r.p?ppgTxt(r.ppg):'–'}</td></tr>`).join('')}</tbody></table></div>`:`<div class="empty small">${S.standWeek==='season'?'ยังไม่มีผลแมตช์ที่นับแต้ม':'GW นี้ยังไม่ได้จัดทีม'}</div>`}
    <p class="small muted" style="margin:0">ชนะ 3 เสมอ 1 แพ้ 0 · ${S.standWeek==='season'?'ทั้งซีซั่นเรียงตามแต้มต่อเกม (แต่ละทีมเตะไม่เท่ากัน) แล้วแต้มรวม แล้ว GD · รวมทีมที่ใช้ชื่อเดียวกัน':'เรียงตามแต้ม แล้ว GD แล้วประตูได้'}</p>
@@ -943,7 +953,7 @@ function fantasyRanks(w,cfg){
   const mine=Object.values(S.picks).filter(k=>k.weekId===w.id&&!k.demo&&P(k.manager));
   const players=new Set(mine.map(k=>k.manager));
   let score={};
-  if(cfg.feeSeason){for(const k of Object.values(S.picks)){const wk=S.weeks[k.weekId];if(k.demo||!wk||!isLocked(wk)||wk.date>w.date)continue;score[k.manager]=(score[k.manager]||0)+pickPts(k)}}
+  if(cfg.feeSeason){for(const k of Object.values(S.picks)){const wk=S.weeks[k.weekId];if(k.demo||!wk||!isLocked(wk)||wk.date>w.date||!inSeason(wk.id,seasonOfDate(w.date)))continue;score[k.manager]=(score[k.manager]||0)+pickPts(k)}}
   else for(const k of mine)score[k.manager]=pickPts(k);
   const list=Object.entries(score).filter(([id])=>players.has(id)&&came.has(id)).sort((a,b)=>b[1]-a[1]);
   const rank={};list.forEach(([id,v],i)=>{rank[id]=i&&list[i-1][1]===v?rank[list[i-1][0]]:i+1});
@@ -1313,6 +1323,7 @@ function vRules(){
     <li>ล็อก/ปลดล็อกการเลือกทีม Fantasy ต้องใช้รหัสผู้ดูแล (ระบบล็อกเองเมื่อบันทึกผลแมตช์แรก)</li>
     <li>แต่ละคนมีรหัส 4–6 หลักของตัวเอง ทีม Fantasy และโหวตแก้ได้เฉพาะเจ้าของชื่อที่ใส่รหัสแล้ว</li>
     <li>ใครก็บันทึกผลได้ ถ้าไม่มีคนกดค้าน แต้มนับทันที ถ้ามีคนค้าน แมตช์นั้นไม่นับจนกว่าจะมีคนแก้ผล (แก้แล้วโหวตเริ่มใหม่)</li></ul></section>
+  ${seasonAdminCard()}
   <section class="card"><div class="sec-h"><h2>รูปแบบทีม Fantasy <span class="pill warn">เฉพาะแอดมิน</span></h2></div>
    <div class="seg" role="group" aria-label="รูปแบบทีม">${[['p3','3 คน · งบ 30'],['p4','4 คน · บุก 2 รับ 2 · งบ 38']].map(([k,l])=>{const v=FMT_PRESETS[k],on=Object.keys(v).every(x=>(+c[x]||0)===v[x]);return `<button data-act="fmtPreset" data-v="${k}" aria-pressed="${on}">${l}</button>`}).join('')}</div>
    <p class="small muted" style="margin:0">ใช้กับ GW ที่ยังไม่ล็อก ทีมที่ส่งไว้แล้วใน GW ที่ยังไม่ล็อกต้องส่งใหม่ให้ตรงรูปแบบ · ปรับละเอียดได้ในช่องด้านล่าง</p></section>
@@ -1395,6 +1406,163 @@ function gwSummaryData(wid){
     mvp:byPts[0]?{v:byPts[0].pts,ids:byPts.filter(x=>x.pts===byPts[0].pts).map(x=>x.id)}:null,scorer:topOf('g'),assister:topOf('a'),picks,seasonTop,finished:ms.length>0&&ms.every(m=>m.played)};
 }
 function loadImg(src){return new Promise(ok=>{const i=new Image();const t=setTimeout(()=>ok(null),4000);i.onload=()=>{clearTimeout(t);ok(i)};i.onerror=()=>{clearTimeout(t);ok(null)};i.src=src})}
+/* ----- season wrap-up: data + two share images ----- */
+function seasonData(se){
+  const c=calc(),weeks=seasonWeeks(se).filter(w=>matchesOf(w.id).some(counts)),wids=new Set(weeks.map(w=>w.id));
+  const ms=Object.values(S.matches).filter(m=>counts(m)&&wids.has(m.weekId));
+  const pl={};for(const w of weeks)for(const [id,st] of Object.entries(c.byWeek[w.id]||{})){if(!P(id))continue;const x=pl[id]||(pl[id]={...blank(),wk:0,best:0,bestW:null});addStat(x,st);x.wk++;if(st.pts>x.best){x.best=st.pts;x.bestW=w}}
+  const picks=Object.values(S.picks).filter(k=>!k.demo&&k.players&&wids.has(k.weekId)&&isLocked(S.weeks[k.weekId])&&P(k.manager));
+  const mg={};const gwTop={};
+  for(const k of picks){const v=pickPts(k);const m=mg[k.manager]||(mg[k.manager]={id:k.manager,total:0,wk:0,best:0,bestW:null,wins:0});m.total+=v;m.wk++;if(v>m.best){m.best=v;m.bestW=S.weeks[k.weekId]}
+    const t=gwTop[k.weekId];if(!t||v>t.v)gwTop[k.weekId]={v,m:k.manager}}
+  for(const t of Object.values(gwTop))mg[t.m].wins++;
+  const managers=Object.values(mg).sort((a,b)=>b.total-a.total);
+  const teams=standings([...wids]).filter(r=>r.p);
+  const goals=ms.reduce((s2,m)=>s2+score(m)[0]+score(m)[1],0);
+  return {se,weeks,ms,pl,picks,managers,teams,goals,gwTop,closed:se.id!==curSeason().id};
+}
+function seasonInsights(d){
+  const T=[],L=Object.entries(d.pl),top=(f,filt)=>L.filter(([id,x])=>(!filt||filt(id,x))&&f(x)>0).sort((a,b)=>f(b[1])-f(a[1]))[0];
+  const maxMp=Math.max(0,...L.map(([,x])=>x.mp)),minMp=Math.max(4,Math.ceil(maxMp*.35));
+  const W=w=>w?'GW'+gwNo(w):'';
+  // angle tiles skip anyone already featured twice, so the image isn't one player's highlight reel
+  const used=id=>T.filter(x=>x.id===id).length;
+  const topF=(f,filt)=>L.filter(([id,x])=>(!filt||filt(id,x))&&f(x)>0&&used(id)<2).sort((a,b)=>f(b[1])-f(a[1]))[0];
+  let t;
+  if((t=top(x=>x.g)))T.push({sec:'สนาม',label:'ดาวซัลโว',value:t[1].g,unit:'ประตู',id:t[0],detail:`${t[1].a} แอสซิสต์ · ${t[1].mp} นัด`});
+  if((t=top(x=>x.a)))T.push({sec:'สนาม',label:'จอมแอสซิสต์',value:t[1].a,unit:'แอสซิสต์',id:t[0],detail:`${t[1].g} ประตู · ${t[1].mp} นัด`});
+  const pairs={};for(const m of d.ms)for(const e of m.events||[])if(e.type==='goal'&&e.assist&&P(e.scorer)&&P(e.assist)){const k=e.assist+'>'+e.scorer;pairs[k]=(pairs[k]||0)+1}
+  const pr=Object.entries(pairs).sort((a,b)=>b[1]-a[1])[0];
+  if(pr&&pr[1]>1){const [a,sc]=pr[0].split('>');T.push({sec:'สนาม',label:'คู่หูประจำซีซั่น',value:pr[1],unit:'ประตู',id:sc,id2:a,name:`${nm(a)} → ${nm(sc)}`,detail:'จ่ายให้ยิงด้วยกันบ่อยที่สุด'})}
+  if((t=top(x=>x.cs,(id)=>P(id).pos==='DEF')))T.push({sec:'สนาม',label:'กำแพงเหล็ก',value:t[1].cs,unit:'คลีนชีต',id:t[0],detail:`ตัวรับที่ไม่เสียประตูบ่อยสุด · ${t[1].mp} นัด`});
+  if((t=top(x=>x.mp)))T.push({sec:'สนาม',label:'ขาประจำสนาม',value:t[1].mp,unit:'นัด',id:t[0],detail:`มาเตะ ${t[1].wk} จาก ${d.weeks.length} GW`});
+  if((t=topF(x=>x.pts/x.mp,(id,x)=>x.mp>=minMp)))T.push({sec:'สนาม',label:'แต้มต่อนัดสูงสุด',value:fmt(Math.round(t[1].pts/t[1].mp*100)/100),unit:'แต้ม/นัด',id:t[0],detail:`ลงอย่างน้อย ${minMp} นัด · รวม ${fmt(t[1].pts)}`});
+  if((t=topF(x=>x.best)))T.push({sec:'สนาม',label:'วันพีคที่สุด',value:fmt(t[1].best),unit:'แต้มใน GW เดียว',id:t[0],detail:W(t[1].bestW)});
+  if((t=topF(x=>x.w/x.mp,(id,x)=>x.mp>=minMp)))T.push({sec:'สนาม',label:'ตัวนำโชค',value:Math.round(t[1].w/t[1].mp*100)+'%',unit:'ชนะ',id:t[0],detail:`อยู่ทีมไหนทีมนั้นชนะ ${t[1].w} จาก ${t[1].mp} นัด`});
+  let hat={};for(const m of d.ms){const c={};for(const e of m.events||[])if(e.type==='goal'&&P(e.scorer))c[e.scorer]=(c[e.scorer]||0)+1;for(const [id,n] of Object.entries(c))if(n>=3)hat[id]=(hat[id]||0)+1}
+  const ht=Object.entries(hat).sort((a,b)=>b[1]-a[1]);if(ht.length)T.push({sec:'สนาม',label:'แฮตทริก',value:ht.reduce((s2,x)=>s2+x[1],0),unit:'ครั้งทั้งซีซั่น',id:ht[0][0],name:ht.slice(0,3).map(x=>nm(x[0])+(x[1]>1?' ×'+x[1]:'')).join(', '),detail:'ยิง 3 ลูกขึ้นไปในนัดเดียว'});
+  if((t=top(x=>x.og||0)))T.push({sec:'สนาม',label:'เท้าลั่น',value:t[1].og,unit:'เข้าประตูตัวเอง',id:t[0],detail:'ขอโทษเพื่อนร่วมทีมด้วย'});
+  const mm=d.ms.map(m=>{const [a,b]=score(m);return {m,a,b,tot:a+b,mar:Math.abs(a-b)}});
+  const hi=mm.slice().sort((x,y)=>y.tot-x.tot||x.mar-y.mar)[0];if(hi&&hi.tot)T.push({sec:'สนาม',label:'แมตช์ประตูถล่ม',value:`${hi.a}–${hi.b}`,unit:'',name:`${teamName(S.weeks[hi.m.weekId],hi.m.a)} vs ${teamName(S.weeks[hi.m.weekId],hi.m.b)}`,detail:`${W(S.weeks[hi.m.weekId])} · รวม ${hi.tot} ประตู`});
+  const bw=mm.slice().sort((x,y)=>y.mar-x.mar||y.tot-x.tot)[0];if(bw&&bw.mar>=2){const w=S.weeks[bw.m.weekId],win=bw.a>bw.b?bw.m.a:bw.m.b,lose=bw.a>bw.b?bw.m.b:bw.m.a;T.push({sec:'สนาม',label:'ชนะขาดสุด',value:`${Math.max(bw.a,bw.b)}–${Math.min(bw.a,bw.b)}`,unit:'',name:`${teamName(w,win)} ถล่ม ${teamName(w,lose)}`,detail:W(w)})}
+  const tmMin=Math.ceil(Math.max(0,...d.teams.map(r=>r.p))*.35),tm=d.teams.filter(r=>r.p>=tmMin).sort((a,b)=>b.ppg-a.ppg)[0];if(tm)T.push({sec:'สนาม',label:'ทีมแข็งสุด',value:ppgTxt(tm.ppg),unit:'แต้ม/เกม',name:tm.name,color:tm.color,detail:`ชนะ ${tm.w} เสมอ ${tm.d} แพ้ ${tm.l} · GD ${tm.gd>0?'+':''}${tm.gd}`});
+  // fantasy
+  const bestGW=d.managers.slice().sort((a,b)=>b.best-a.best)[0];if(bestGW&&bestGW.best)T.push({sec:'Fantasy',label:'GW ทองคำ',value:fmt(Math.round(bestGW.best*10)/10),unit:'แต้มใน GW เดียว',id:bestGW.id,detail:W(bestGW.bestW)+' · สูงสุดของซีซั่น'});
+  const wins=d.managers.slice().sort((a,b)=>b.wins-a.wins)[0];if(wins&&wins.wins)T.push({sec:'Fantasy',label:'แชมป์ GW บ่อยสุด',value:wins.wins,unit:'ครั้ง',id:wins.id,detail:`จาก ${Object.keys(d.gwTop).length} GW`});
+  const minWk=Math.max(2,Math.ceil(Math.max(0,...d.managers.map(m=>m.wk))*.5));
+  const avg=d.managers.filter(m=>m.wk>=minWk).sort((a,b)=>b.total/b.wk-a.total/a.wk)[0];if(avg)T.push({sec:'Fantasy',label:'เฉลี่ยต่อ GW สูงสุด',value:fmt(Math.round(avg.total/avg.wk*10)/10),unit:'แต้ม/GW',id:avg.id,detail:`เล่น ${avg.wk} GW · เกณฑ์ ${minWk} GW ขึ้นไป`});
+  const busy=d.managers.slice().sort((a,b)=>b.wk-a.wk);if(busy.length){const mx=busy[0].wk,al=busy.filter(m=>m.wk===mx);T.push({sec:'Fantasy',label:'ขยันส่งทีมสุด',value:mx,unit:'GW',id:al[0].id,name:al.slice(0,3).map(m=>nm(m.id)).join(', ')+(al.length>3?` +${al.length-3}`:''),detail:`จาก ${Object.keys(d.gwTop).length} GW ที่เปิดให้เล่น`})}
+  let low=null;for(const k of d.picks){const v=pickPts(k);if(!low||v<low.v)low={v,m:k.manager,w:S.weeks[k.weekId]}}
+  if(low&&d.picks.length>3)T.push({sec:'Fantasy',label:'GW ฝันร้าย',value:fmt(Math.round(low.v*10)/10),unit:'แต้ม',id:low.m,detail:`${W(low.w)} · ต่ำสุดของซีซั่น ใครก็มีวันแย่ได้`});
+  const pc={},cc={};for(const k of d.picks){for(const id of k.players)pc[id]=(pc[id]||0)+1;if(k.captain)cc[k.captain]=(cc[k.captain]||0)+1}
+  const fav=Object.entries(pc).sort((a,b)=>b[1]-a[1])[0];if(fav)T.push({sec:'Fantasy',label:'ขวัญใจผู้จัดการ',value:Math.round(fav[1]/d.picks.length*100)+'%',unit:'ของทุกทีม',id:fav[0],detail:`ถูกเลือก ${fav[1]} ครั้ง`});
+  const cap=Object.entries(cc).sort((a,b)=>b[1]-a[1])[0];if(cap)T.push({sec:'Fantasy',label:'กัปตันยอดนิยม',value:cap[1],unit:'ครั้ง',id:cap[0],detail:'ถูกใส่ปลอกแขนบ่อยที่สุด'});
+  // best unique pick: a player only one manager had that GW, ranked by the points he brought
+  let uq=null;for(const wid of new Set(d.picks.map(k=>k.weekId))){const own=owners(wid),bwk=calc().byWeek[wid]||{};for(const k of d.picks.filter(x=>x.weekId===wid))for(const id of k.players)if(own[id]===1){const v=bwk[id]?.pts||0;if(!uq||v>uq.v)uq={v,id,m:k.manager,w:S.weeks[wid]}}}
+  if(uq&&uq.v>0)T.push({sec:'Fantasy',label:'ตัวแหวกที่ปังสุด',value:fmt(uq.v),unit:'แต้ม',id:uq.id,detail:`${W(uq.w)} · มีแค่ ${nm(uq.m)} ที่เลือก`});
+  // market
+  if(d.weeks.length>1){const a=d.weeks[0].date,b=d.weeks[d.weeks.length-1].date+'~';
+    const ch=L.filter(([,x])=>x.mp>0).map(([id])=>({id,from:priceInfo(id,a).price,to:priceInfo(id,b).price})).map(x=>({...x,d:x.to-x.from}));
+    const up=ch.slice().sort((x,y)=>y.d-x.d)[0],dn=ch.slice().sort((x,y)=>x.d-y.d)[0];
+    if(up&&up.d>0)T.push({sec:'ตลาด',label:'ราคาพุ่งสุด',value:'+'+fmt(up.d),unit:'',id:up.id,detail:`${up.from} → ${up.to}`});
+    if(dn&&dn.d<0)T.push({sec:'ตลาด',label:'ราคาร่วงสุด',value:fmt(dn.d),unit:'',id:dn.id,detail:`${dn.from} → ${dn.to}`});
+    const val=L.filter(([id,x])=>x.mp>=minMp&&used(id)<2).map(([id,x])=>({id,x,v:x.pts/Math.max(1,priceInfo(id,b).price)})).sort((p,q)=>q.v-p.v)[0];
+    if(val)T.push({sec:'ตลาด',label:'คุ้มค่าที่สุด',value:fmt(Math.round(val.v*10)/10),unit:'แต้มต่อราคา 1',id:val.id,detail:`${fmt(val.x.pts)} แต้ม · ราคา ${priceInfo(val.id,b).price}`})}
+  return T;
+}
+function seasonPalette(light){return light
+  ?{bg:'#FFFFFF',card:'#F1F5F2',card2:'#E7EEE9',line:'#DCE4DE',ink:'#13201A',muted:'#5E6F65',turf:'#1F8F5A',gold:'#A87400',goldSoft:'#FBF1D9',silver:'#7C8A93',bronze:'#A0603A',att:'#C4532E',def:'#3A5FC4',bad:'#D04A42',bibLine:'rgba(0,0,0,.25)'}
+  :{bg:'#0E1813',card:'#16241C',card2:'#1D2E24',line:'#24372B',ink:'#EAF2EC',muted:'#93A69A',turf:'#3DB27A',gold:'#F2C14E',goldSoft:'#33290F',silver:'#C7D0D6',bronze:'#D08A5C',att:'#F07B55',def:'#7196F2',bad:'#F0736A',bibLine:'rgba(255,255,255,.35)'}}
+async function seasonCanvas(ids,light){
+  const K=seasonPalette(light),FD='"Chakra Petch","Anuphan",sans-serif',FB='"Anuphan","Noto Sans Thai",sans-serif';
+  try{await Promise.all(['700 40px "Chakra Petch"','600 40px "Chakra Petch"','700 30px Anuphan','500 30px Anuphan','600 30px Anuphan'].map(f=>document.fonts.load(f,'กขAa0')))}catch{}
+  const imgs={};await Promise.all([...ids].filter(Boolean).map(async id=>{const p=P(id);const src=PHOTO_MEM[id]||(p?.photoV&&API?`/api/photo?id=${encodeURIComponent(id)}&v=${p.photoV}`:null);if(src)imgs[id]=await loadImg(src)}));
+  const W=1080,cv=document.createElement('canvas');cv.width=W;cv.height=7000;const g=cv.getContext('2d');g.direction='ltr';g.fillStyle=K.bg;g.fillRect(0,0,W,cv.height);
+  const rr=(x,y,w,h,r,fill,stroke,lw)=>{g.beginPath();g.roundRect(x,y,w,h,r);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw||2;g.stroke()}};
+  const txt=(t,x,y,{font=`500 28px ${FB}`,color=K.ink,align='left',max}={})=>{g.font=font;g.fillStyle=color;g.textAlign='left';let s2=String(t);if(max){while(g.measureText(s2).width>max&&s2.length>1)s2=s2.slice(0,-2)+'…'}const wd=g.measureText(s2).width;g.fillText(s2,align==='right'?x-wd:align==='center'?x-wd/2:x,y);return wd};
+  const av=(id,x,y,r,ring)=>{g.save();g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.closePath();const im=imgs[id];
+    if(im){g.clip();g.drawImage(im,x-r,y-r,r*2,r*2)}else{g.fillStyle=avColor(id);g.fill();const t=[...(nm(id)||'?')].find(c=>/[\p{L}\p{N}]/u.test(c)&&!'เแโใไ'.includes(c))||'?';g.font=`700 ${Math.round(r)}px ${FD}`;g.fillStyle='#fff';g.textAlign='left';const wd=g.measureText(t).width;g.fillText(t,x-wd/2,y+r*.36)}
+    g.restore();if(ring){g.beginPath();g.arc(x,y,r+4,0,Math.PI*2);g.strokeStyle=ring;g.lineWidth=5;g.stroke()}};
+  const trophy=(cx,cy,s,col)=>{g.save();g.translate(cx,cy);g.scale(s,s);g.fillStyle=col;g.strokeStyle=col;g.lineWidth=7;
+    g.beginPath();g.moveTo(-34,-40);g.lineTo(34,-40);g.lineTo(30,0);g.quadraticCurveTo(0,30,-30,0);g.closePath();g.fill();
+    g.beginPath();g.arc(-36,-22,14,Math.PI*.5,Math.PI*1.5);g.stroke();g.beginPath();g.arc(36,-22,14,-Math.PI*.5,Math.PI*.5);g.stroke();
+    g.fillRect(-6,12,12,20);g.fillRect(-22,32,44,10);g.restore()};
+  const header=(y,title,sub,d)=>{g.fillStyle=K.turf;g.fillRect(0,0,W,10);
+    txt('7s FANTASY',48,y,{font:`700 30px ${FD}`,color:K.turf});txt(d.se.name.toUpperCase(),W-48,y,{font:`700 30px ${FD}`,color:K.gold,align:'right'});
+    y+=84;txt(title,48,y,{font:`700 80px ${FD}`});y+=50;txt(sub,48,y,{font:`500 28px ${FB}`,color:K.muted});y+=34;
+    const chips=[`${d.weeks.length} GW`,`${d.ms.length} แมตช์`,`${d.goals} ประตู`,`${Object.keys(d.pl).length} นักเตะ`,`${d.managers.length} ผู้จัดการ`];let cx=48;y+=24;
+    for(const c of chips){g.font=`600 24px ${FB}`;const wd=g.measureText(c).width+32;rr(cx,y-30,wd,44,22,K.card);txt(c,cx+16,y,{font:`600 24px ${FB}`});cx+=wd+10}
+    return y+50};
+  const finish=y=>{const out=document.createElement('canvas');out.width=W;out.height=y;out.getContext('2d').drawImage(cv,0,0);return out};
+  return {K,FD,FB,W,g,rr,txt,av,trophy,header,finish};
+}
+const seasonRange=d=>d.weeks.length?`${thDate(d.weeks[0].date)} – ${thDate(d.weeks[d.weeks.length-1].date)}`:'';
+async function drawSeasonFinale(se,light){
+  const d=seasonData(se),M=d.managers,ins=seasonInsights(d);
+  const mvp=Object.entries(d.pl).sort((a,b)=>b[1].pts-a[1].pts)[0],tm=d.teams.filter(r=>r.p>=Math.ceil(Math.max(0,...d.teams.map(x=>x.p))*.35)).sort((a,b)=>b.ppg-a.ppg)[0],gb=ins.find(x=>x.label==='ดาวซัลโว');
+  const X=await seasonCanvas([...M.slice(0,12).map(m=>m.id),mvp&&mvp[0],gb&&gb.id],light),{K,FD,FB,W,g,rr,txt,av,trophy,header,finish}=X;
+  let y=header(74,d.closed?'จบฤดูกาล':'ตารางระหว่างซีซั่น',seasonRange(d),d);
+  if(M.length){const c=M[0];y+=10;
+    const grd=g.createLinearGradient(0,y,0,y+464);grd.addColorStop(0,K.goldSoft);grd.addColorStop(1,K.card);rr(48,y,W-96,464,28,null);g.fillStyle=grd;g.fill();rr(48,y,W-96,464,28,null,K.gold,3);
+    trophy(W/2,y+78,1,K.gold);txt(d.closed?'แชมป์ FANTASY':'จ่าฝูง FANTASY',W/2,y+150,{font:`700 28px ${FD}`,color:K.gold,align:'center'});
+    av(c.id,W/2,y+250,82,K.gold);txt(nm(c.id),W/2,y+400,{font:`700 52px ${FB}`,align:'center',max:W-160});
+    txt(`${fmt(Math.round(c.total))} แต้ม · ชนะ GW ${c.wins} ครั้ง · GW ดีสุด ${fmt(Math.round(c.best))}`,W/2,y+440,{font:`600 26px ${FB}`,color:K.muted,align:'center'});
+    y+=490;
+    const pod=[[M[1],'อันดับ 2',K.silver],[M[2],'อันดับ 3',K.bronze]].filter(x=>x[0]);const pw=(W-96-20)/2;
+    pod.forEach(([m,l,col],i)=>{const x=48+i*(pw+20);rr(x,y,pw,150,22,K.card,col,2);av(m.id,x+70,y+75,46,col);txt(l,x+134,y+50,{font:`700 22px ${FD}`,color:col});txt(nm(m.id),x+134,y+92,{font:`700 34px ${FB}`,max:pw-150});txt(fmt(Math.round(m.total))+' แต้ม',x+134,y+128,{font:`600 24px ${FB}`,color:K.muted})});
+    if(pod.length)y+=210;
+    // table
+    txt('ตารางคะแนนผู้จัดการ',48,y+10,{font:`700 34px ${FD}`});g.fillStyle=K.turf;g.fillRect(48,y+24,56,5);y+=56;
+    const C=[['GW',640],['ดีสุด',760],['เฉลี่ย',880],['แต้ม',W-72]];rr(48,y,W-96,50,12,K.card);
+    txt('#',86,y+34,{font:`700 22px ${FD}`,color:K.muted,align:'center'});txt('ผู้จัดการ',130,y+34,{font:`700 22px ${FB}`,color:K.muted});for(const [l,x] of C)txt(l,x,y+34,{font:`700 22px ${FB}`,color:l==='แต้ม'?K.turf:K.muted,align:'right'});y+=58;
+    M.forEach((m,i)=>{const h=64;if(i<3)rr(48,y,W-96,h,12,i===0?K.goldSoft:K.card2);txt(i+1,86,y+42,{font:`700 28px ${FD}`,color:i===0?K.gold:i===1?K.silver:i===2?K.bronze:K.muted,align:'center'});
+      av(m.id,150,y+32,22);txt(nm(m.id),184,y+42,{font:`700 28px ${FB}`,max:400});
+      [m.wk,fmt(Math.round(m.best)),fmt(Math.round(m.total/m.wk*10)/10),fmt(Math.round(m.total))].forEach((v,j)=>txt(v,C[j][1],y+42,{font:`${j===3?700:600} ${j===3?30:26}px ${FD}`,color:j===3?K.ink:K.muted,align:'right'}));
+      y+=h});
+    y+=36}
+  // mini awards
+  const minis=[tm&&{l:'ทีมแข็งสุด',n:tm.name,v:ppgTxt(tm.ppg)+' แต้ม/เกม',col:tm.color},mvp&&{l:'MVP นักเตะ',id:mvp[0],n:nm(mvp[0]),v:fmt(Math.round(mvp[1].pts))+' แต้ม'},gb&&{l:'ดาวซัลโว',id:gb.id,n:nm(gb.id),v:gb.value+' ประตู'}].filter(Boolean);
+  if(minis.length){const mw=(W-96-(minis.length-1)*16)/minis.length;minis.forEach((m,i)=>{const x=48+i*(mw+16);rr(x,y,mw,190,20,K.card);
+    txt(m.l,x+mw/2,y+40,{font:`700 22px ${FD}`,color:K.turf,align:'center'});
+    if(m.id)av(m.id,x+mw/2,y+92,32);else{g.fillStyle=m.col;g.beginPath();g.roundRect(x+mw/2-20,y+64,40,54,7);g.fill();g.strokeStyle=K.bibLine;g.lineWidth=2;g.stroke()}
+    txt(m.n,x+mw/2,y+150,{font:`700 26px ${FB}`,align:'center',max:mw-24});txt(m.v,x+mw/2,y+178,{font:`600 21px ${FB}`,color:K.muted,align:'center',max:mw-24})});y+=220}
+  txt('7s Fantasy · ลีกก๊วนบอล 7 คน',W/2,y+10,{font:`500 22px ${FB}`,color:K.muted,align:'center'});
+  return finish(y+44);
+}
+async function drawSeasonInsights(se,light){
+  const d=seasonData(se),T=seasonInsights(d);
+  const X=await seasonCanvas(T.flatMap(t=>[t.id,t.id2]),light),{K,FD,FB,W,g,rr,txt,av,header,finish}=X;
+  let y=header(74,'Season Insights',seasonRange(d)+' · สถิติหลายมุมของซีซั่นนี้',d)+16;
+  const secCol={'สนาม':K.turf,'Fantasy':K.gold,'ตลาด':K.def};
+  const tw=(W-96-20)/2,th=230;
+  for(const sec of ['สนาม','Fantasy','ตลาด']){const list=T.filter(t=>t.sec===sec);if(!list.length)continue;
+    y+=10;txt(sec==='สนาม'?'ในสนาม':sec==='Fantasy'?'เกม Fantasy':'ตลาดนักเตะ',48,y+10,{font:`700 36px ${FD}`});g.fillStyle=secCol[sec];g.fillRect(48,y+24,56,5);y+=54;
+    list.forEach((t,i)=>{const x=48+(i%2)*(tw+20),yy=y+Math.floor(i/2)*(th+20);rr(x,yy,tw,th,22,K.card);g.fillStyle=secCol[sec];g.beginPath();g.roundRect(x,yy,8,th,[22,0,0,22]);g.fill();
+      txt(t.label,x+32,yy+46,{font:`700 24px ${FB}`,color:secCol[sec],max:tw-50});
+      const vw=txt(t.value,x+32,yy+118,{font:`700 64px ${FD}`});if(t.unit)txt(t.unit,x+32+vw+12,yy+116,{font:`600 22px ${FB}`,color:K.muted,max:tw-vw-60});
+      let nx=x+32;if(t.id){av(t.id,nx+22,yy+163,22);nx+=56}else if(t.color){g.fillStyle=t.color;g.beginPath();g.roundRect(nx,yy+145,26,36,5);g.fill();g.strokeStyle=K.bibLine;g.lineWidth=1.5;g.stroke();nx+=40}
+      txt(t.name||nm(t.id),nx,yy+172,{font:`700 28px ${FB}`,max:x+tw-24-nx});
+      txt(t.detail||'',x+32,yy+208,{font:`500 21px ${FB}`,color:K.muted,max:tw-56})});
+    y+=Math.ceil(list.length/2)*(th+20)+20}
+  txt('7s Fantasy · ลีกก๊วนบอล 7 คน',W/2,y+10,{font:`500 22px ${FB}`,color:K.muted,align:'center'});
+  return finish(y+44);
+}
+function openSeasonImg(kind){const se=viewSeason();if(!seasonData(se).ms.length){toast('ซีซั่นนี้ยังไม่มีผลที่นับแต้ม',true);return}
+  const light=lsGet('f7_schedTheme')==='light';
+  const tog=`<div class="seg" role="group" aria-label="สีพื้นหลัง"><button data-act="seasonTheme" data-k="${kind}" data-v="dark" aria-pressed="${!light}">พื้นเข้ม</button><button data-act="seasonTheme" data-k="${kind}" data-v="light" aria-pressed="${light}">พื้นขาว</button></div>`;
+  showImage(()=>kind==='fin'?drawSeasonFinale(se,light):drawSeasonInsights(se,light),`7s-${se.name.replace(/\s+/g,'')}-${kind==='fin'?'final':'insights'}${light?'-light':''}.png`,(kind==='fin'?'ปิดซีซั่น · ':'Insights · ')+se.name,tog)}
+function seasonCard(){
+  const l=seasons(),vs=viewSeason(),cur=curSeason(),wk=seasonWeeks(vs);
+  return `<section class="card"><div class="sec-h"><div><div class="eyebrow">${vs.id===cur.id?'ซีซั่นปัจจุบัน':'ซีซั่นที่จบแล้ว'}</div><h2>${esc(vs.name)}</h2></div>
+    ${l.length>1?`<select data-change="seasonView" aria-label="เลือกซีซั่น">${l.slice().reverse().map(x=>`<option value="${x.id}" ${x.id===vs.id?'selected':''}>${esc(x.name)}${x.id===cur.id?'':' · จบแล้ว'}</option>`).join('')}</select>`:''}</div>
+   <div class="small muted">${wk.length?`${wk.length} GW · ${thDate(wk[0].date)} – ${thDate(wk[wk.length-1].date)}`:'ยังไม่มี GW ในซีซั่นนี้'}</div>
+   <div class="row wrapx" style="gap:8px"><button class="btn" data-act="seasonImg" data-k="fin">รูป${vs.id===cur.id?'ตารางซีซั่น':'ปิดซีซั่น'} (แชมป์ + ตาราง)</button><button class="btn" data-act="seasonImg" data-k="ins">รูป Insights ซีซั่น</button></div></section>`}
+function seasonAdminCard(){
+  const l=seasons(),cur=curSeason(),last=seasonWeeks(cur).slice(-1)[0];
+  return `<section class="card"><div class="sec-h"><h2>ซีซั่น <span class="pill warn">เฉพาะแอดมิน</span></h2></div>
+   <div class="list">${l.map((x,i)=>{const wk=seasonWeeks(x);return `<div class="li"><div class="rk">${i+1}</div><div><div class="nm">${esc(x.name)} ${x.id===cur.id?'<span class="pill ok">ปัจจุบัน</span>':'<span class="pill">จบแล้ว</span>'}</div><div class="sub">${wk.length?`${wk.length} GW · ${thDate(wk[0].date)} – ${thDate(wk[wk.length-1].date)}`:'ยังไม่มี GW'}${x.start>'0000-00-00'?` · เริ่ม ${thDate(x.start)}`:''}</div></div></div>`}).join('')}</div>
+   <p class="small muted" style="margin:0">ปิดซีซั่น = ตั้งวันเริ่มซีซั่นใหม่ GW ที่สร้างตั้งแต่วันนั้นจะอยู่ซีซั่นใหม่ นับ GW1 ใหม่ ตารางคะแนนทีม ผู้จัดการ และสถิติเริ่มนับใหม่ ซีซั่นเก่ายังเปิดดูได้จากหน้าตาราง ราคานักเตะคิดต่อเนื่องจากฟอร์มเดิม</p>
+   <div class="row wrapx" style="gap:8px"><button class="btn pri" data-act="seasonNew">ปิด ${esc(cur.name)} · เริ่มซีซั่นใหม่</button>${l.length>1&&!seasonWeeks(cur).length?`<button class="btn ghost" data-act="seasonUndo">ยกเลิก ${esc(cur.name)} (ยังไม่มี GW)</button>`:''}</div></section>`}
 async function drawSummary(d){
   const K={bg:'#0E1813',card:'#16241C',line:'#24372B',ink:'#EAF2EC',muted:'#93A69A',turf:'#3DB27A',gold:'#F2C14E',att:'#F07B55',def:'#7196F2',bad:'#F0736A'};
   const FD='"Chakra Petch","Anuphan",sans-serif',FB='"Anuphan","Noto Sans Thai",sans-serif';
@@ -1494,8 +1662,8 @@ async function drawPlayerStats(w,season){
   const K={bg:'#0E1813',card:'#16241C',row:'#1A2A21',line:'#24372B',ink:'#EAF2EC',muted:'#93A69A',turf:'#3DB27A',gold:'#F2C14E',silver:'#C9D3DA',bronze:'#D9935A',att:'#F07B55',def:'#7196F2',bad:'#F0736A',good:'#3DB27A'};
   const FD='"Chakra Petch","Anuphan",sans-serif',FB='"Anuphan","Noto Sans Thai",sans-serif';
   try{await Promise.all(['700 40px "Chakra Petch"','600 40px "Chakra Petch"','700 30px Anuphan','500 30px Anuphan','600 30px Anuphan'].map(f=>document.fonts.load(f,'กขAa0')))}catch{}
-  const c0=calc(),wid=w?.id,bw=season?c0.season:(c0.byWeek[wid]||{}),ms=season?Object.values(S.matches).filter(m=>S.weeks[m.weekId]):matchesOf(wid),done=ms.filter(counts);
-  const sWeeks=season?c0.weeksAsc.filter(x=>c0.byWeek[x.id]&&Object.keys(c0.byWeek[x.id]).length):[];
+  const c0=calc(),wid=w?.id,bw=season?c0.season:(c0.byWeek[wid]||{}),ms=season?Object.values(S.matches).filter(m=>S.weeks[m.weekId]&&inSeason(m.weekId,viewSeason())):matchesOf(wid),done=ms.filter(counts);
+  const sWeeks=season?c0.weeksAsc.filter(x=>inSeason(x.id,viewSeason())&&c0.byWeek[x.id]&&Object.keys(c0.byWeek[x.id]).length):[];
   const pd=season?prevWeekDate():null;
   // borrowed-player stats (stats only)
   const lg={};for(const m of done)for(const e of m.events||[]){if(e.type!=='goal')continue;
@@ -1817,6 +1985,29 @@ const ACT={
   exportFx:el=>openSchedule(el.dataset.w),
   exportStats:el=>openPlayerStats(el.dataset.w),
   exportStand:()=>openStandings(),
+  seasonImg:el=>openSeasonImg(el.dataset.k),
+  seasonTheme:el=>{lsSet('f7_schedTheme',el.dataset.v);openSeasonImg(el.dataset.k)},
+  seasonNew:()=>{const l=seasons(),cur=curSeason(),last=seasonWeeks(cur).slice(-1)[0],n=l.length+1;
+    const open=seasonWeeks(cur).filter(w=>!w.closed&&matchesOf(w.id).some(counts));
+    let def=todayISO(1);const ny=(Number(todayISO().slice(0,4))+1)+'-01-01';if(todayISO().slice(5,7)==='12')def=ny;if(last&&def<=last.date)def=todayISO(1);
+    modal(`<h3>ปิด ${esc(cur.name)} · เริ่มซีซั่นใหม่</h3>
+     ${open.length?`<p class="small" style="color:var(--bad)">ยังมี ${open.length} GW ที่มีผลแต่ยังไม่ได้ปิด (${open.map(w=>'GW'+gwNo(w)).join(', ')}) ปิด GW ก่อนจะดีกว่า แต้มจะได้ล็อก</p>`:''}
+     <div class="field"><label for="snName">ชื่อซีซั่นใหม่</label><input id="snName" value="Season ${n}" maxlength="30"></div>
+     <div class="field"><label for="snStart">เริ่มนับตั้งแต่วันที่</label><input type="date" id="snStart" value="${def}"></div>
+     <p class="small muted">GW ที่วันเตะตั้งแต่วันนี้เป็นต้นไปจะอยู่ซีซั่นใหม่ (เริ่ม GW1) ข้อมูลเก่าไม่หาย เปิดดูได้จากตัวเลือกซีซั่นบนหน้าแรก</p>
+     <div class="row"><button class="btn pri" data-act="snSave">ยืนยัน</button><button class="btn ghost" data-act="close">ยกเลิก</button></div>`,{
+     snSave:()=>{const name=$('#snName').value.trim()||('Season '+n),start=$('#snStart').value;
+       if(!/^\d{4}-\d{2}-\d{2}$/.test(start)){toast('เลือกวันที่ก่อน',true);return}
+       if(start<=cur.start){toast('วันเริ่มต้องหลังวันเริ่มซีซั่นปัจจุบัน',true);return}
+       if(l.some(x=>x.name===name)){toast('ชื่อนี้มีแล้ว',true);return}
+       const moved=seasonWeeks(cur).filter(w=>w.date>=start);
+       if(moved.length&&!confirm(`${moved.length} GW ที่มีอยู่แล้ว (${moved.map(w=>thDate(w.date)).join(', ')}) จะย้ายไปอยู่ซีซั่นใหม่ ตกลงไหม`))return;
+       const base=S.seasonsDoc?.list?.length?S.seasonsDoc.list:[{id:'s1',name:'Season 1',start:'0000-00-00'}];
+       const list=[...base,{id:'s'+Date.now().toString(36),name,start}];
+       withAdmin(()=>save(()=>store.set('config','seasons',{list}),`เริ่ม ${name} แล้ว · ${cur.name} จบแล้ว`).then(ok=>{if(ok){S.seasonView=null;S.standWeek=null;closeModal()}}))}})},
+  seasonUndo:()=>{const cur=curSeason(),l=S.seasonsDoc?.list||[];if(l.length<2||seasonWeeks(cur).length)return;
+    if(!confirm(`ยกเลิก ${cur.name}? ซีซั่นก่อนหน้าจะกลับมาเป็นซีซั่นปัจจุบัน`))return;
+    withAdmin(()=>save(()=>store.set('config','seasons',{list:l.filter(x=>x.id!==cur.id)}),'ยกเลิกแล้ว').then(()=>{S.seasonView=null;S.standWeek=null}))},
   mkSort:el=>{S.mkSort=el.dataset.v;render()},
   standTheme:el=>{lsSet('f7_schedTheme',el.dataset.v);openStandings()},
   koFlip:async el=>{const m=S.matches[el.dataset.m],w=S.weeks[m.weekId],cur=kickoffs(w)[m.id];await save(()=>store.merge('matches',m.id,{ko:cur==='a'?'b':'a'}),'สลับทีมที่เขี่ยก่อนแล้ว')},
@@ -1960,6 +2151,7 @@ document.addEventListener('change',async e=>{const el=e.target.closest('[data-ch
   if(k==='me'){const v=el.value;el.value=S.me||'';if(!v){forgetMe();return}becomeMe(v);return}
   if(k==='gk'&&R){R.gk[el.dataset.s]=el.value;return}
   if(k==='liveGk'){await save(()=>store.merge('matches',el.dataset.m,{gk:{[el.dataset.s]:el.value}}),'เปลี่ยนโกลแล้ว');return}
+  if(k==='seasonView'){S.seasonView=el.value===curSeason().id?null:el.value;S.standWeek=null;C=null;render();return}
   if(k==='pfSort'){S.pf.sort=el.value;render();return}
   if(k==='pfWho'){S.pf.who=el.checked?'last':'all';render();return}
   if(k==='standWeek'){S.standWeek=el.value;render();return}
