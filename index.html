@@ -1497,54 +1497,150 @@ async function seasonCanvas(ids,light){
   return {K,FD,FB,W,g,rr,txt,av,trophy,header,finish};
 }
 const seasonRange=d=>d.weeks.length?`${thDate(d.weeks[0].date)} – ${thDate(d.weeks[d.weeks.length-1].date)}`:'';
+/* ----- fun graphics for the season images ----- */
+function seasonGfx(g,K){
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const CONF=['#F2C14E','#3DB27A','#F07B55','#7196F2','#E86AA6','#9B7BF0'];
+  const confetti=(x0,y0,w,h,n,alpha=1)=>{g.save();g.globalAlpha=alpha;for(let i=0;i<n;i++){const x=x0+rnd()*w,y=y0+rnd()*h,s=6+rnd()*10;g.save();g.translate(x,y);g.rotate(rnd()*Math.PI);g.fillStyle=CONF[i%CONF.length];
+    if(i%3===0){g.beginPath();g.arc(0,0,s*.4,0,Math.PI*2);g.fill()}else if(i%3===1)g.fillRect(-s/2,-s/5,s,s*.4);else{g.beginPath();g.moveTo(0,-s/2);g.lineTo(s/2,s/2);g.lineTo(-s/2,s/2);g.closePath();g.fill()}g.restore()}g.restore()};
+  const rays=(cx,cy,r,col,n=16,alpha=.18)=>{g.save();g.globalAlpha=alpha;g.fillStyle=col;for(let i=0;i<n;i++){const a=i*Math.PI*2/n,b=a+Math.PI/n*.55;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+Math.cos(a)*r,cy+Math.sin(a)*r);g.lineTo(cx+Math.cos(b)*r,cy+Math.sin(b)*r);g.closePath();g.fill()}g.restore()};
+  const star=(cx,cy,r,col)=>{g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.45:r;g.lineTo(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr)}g.closePath();g.fillStyle=col;g.fill()};
+  const crown=(cx,cy,w,col)=>{const h=w*.62;g.beginPath();g.moveTo(cx-w/2,cy+h/2);g.lineTo(cx-w/2,cy-h/4);g.lineTo(cx-w/4,cy+h/8);g.lineTo(cx,cy-h/2);g.lineTo(cx+w/4,cy+h/8);g.lineTo(cx+w/2,cy-h/4);g.lineTo(cx+w/2,cy+h/2);g.closePath();g.fillStyle=col;g.fill()};
+  const jersey=(cx,cy,w,col,line)=>{const h=w*.95,s=w/100;g.save();g.translate(cx-w/2,cy-h/2);g.scale(s,s);g.beginPath();
+    g.moveTo(32,0);g.quadraticCurveTo(50,14,68,0);g.lineTo(100,16);g.lineTo(90,40);g.lineTo(78,34);g.lineTo(78,95);g.lineTo(22,95);g.lineTo(22,34);g.lineTo(10,40);g.lineTo(0,16);g.closePath();
+    g.fillStyle=col;g.fill();g.strokeStyle=line;g.lineWidth=3;g.stroke();g.beginPath();g.moveTo(32,0);g.quadraticCurveTo(50,14,68,0);g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=5;g.stroke();g.restore()};
+  const ball=(cx,cy,r,fg,bg)=>{g.save();g.beginPath();g.arc(cx,cy,r,0,Math.PI*2);g.fillStyle=bg;g.fill();g.lineWidth=Math.max(2,r*.08);g.strokeStyle=fg;g.stroke();
+    const pent=(x,y,rr)=>{g.beginPath();for(let i=0;i<5;i++){const a=-Math.PI/2+i*Math.PI*2/5;g.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}g.closePath();g.fillStyle=fg;g.fill()};
+    pent(cx,cy,r*.34);g.save();g.beginPath();g.arc(cx,cy,r,0,Math.PI*2);g.clip();for(let i=0;i<5;i++){const a=-Math.PI/2+i*Math.PI*2/5;g.beginPath();g.moveTo(cx+Math.cos(a)*r*.34,cy+Math.sin(a)*r*.34);g.lineTo(cx+Math.cos(a)*r*.78,cy+Math.sin(a)*r*.78);g.stroke();pent(cx+Math.cos(a)*r*1.02,cy+Math.sin(a)*r*1.02,r*.28)}g.restore();g.restore()};
+  const pitch=(x,y,w,h,col,alpha=.08)=>{g.save();g.globalAlpha=alpha;g.strokeStyle=col;g.lineWidth=4;g.strokeRect(x,y,w,h);g.beginPath();g.moveTo(x+w/2,y);g.lineTo(x+w/2,y+h);g.stroke();g.beginPath();g.arc(x+w/2,y+h/2,h*.22,0,Math.PI*2);g.stroke();
+    g.strokeRect(x,y+h*.25,w*.12,h*.5);g.strokeRect(x+w*.88,y+h*.25,w*.12,h*.5);g.restore()};
+  const ring=(cx,cy,r,frac,col,track)=>{g.save();g.lineCap='round';g.lineWidth=r*.28;g.strokeStyle=track;g.beginPath();g.arc(cx,cy,r,0,Math.PI*2);g.stroke();g.strokeStyle=col;g.beginPath();g.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.max(.02,Math.min(1,frac)));g.stroke();g.restore()};
+  // simple line icons, drawn in a 100x100 box centred on cx,cy
+  const icon=(kind,cx,cy,sz,col,bg)=>{const s=sz/100;g.save();g.translate(cx-sz/2,cy-sz/2);g.scale(s,s);g.strokeStyle=col;g.fillStyle=col;g.lineWidth=7;g.lineCap='round';g.lineJoin='round';const P=(pts,close)=>{g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));if(close)g.closePath()};
+    switch(kind){
+    case 'ball':g.restore();ball(cx,cy,sz*.42,col,bg);return;
+    case 'boot':P([[10,40],[48,40],[58,56],[90,62],[92,78],[10,78]],true);g.stroke();for(const x of [22,40,60,78]){g.beginPath();g.moveTo(x,78);g.lineTo(x,88);g.stroke()}break;
+    case 'shield':P([[50,8],[88,22],[84,58],[50,92],[16,58],[12,22]],true);g.stroke();P([[34,50],[46,62],[68,38]]);g.stroke();break;
+    case 'link':g.beginPath();g.arc(36,50,20,0,Math.PI*2);g.stroke();g.beginPath();g.arc(64,50,20,0,Math.PI*2);g.stroke();break;
+    case 'cal':g.strokeRect(12,20,76,68);g.beginPath();g.moveTo(12,40);g.lineTo(88,40);g.moveTo(32,10);g.lineTo(32,28);g.moveTo(68,10);g.lineTo(68,28);g.stroke();P([[34,64],[46,74],[68,52]]);g.stroke();break;
+    case 'bolt':P([[56,6],[22,56],[48,56],[40,94],[78,40],[52,40]],true);g.fill();break;
+    case 'star':g.restore();star(cx,cy,sz*.46,col);return;
+    case 'flame':g.beginPath();g.moveTo(50,94);g.bezierCurveTo(14,90,12,54,34,34);g.bezierCurveTo(34,52,44,52,46,44);g.bezierCurveTo(46,26,56,14,62,6);g.bezierCurveTo(64,30,90,44,84,70);g.bezierCurveTo(80,88,66,94,50,94);g.fill();break;
+    case 'oops':g.beginPath();g.arc(50,50,38,0,Math.PI*2);g.stroke();g.beginPath();g.arc(36,40,4,0,Math.PI*2);g.arc(64,40,4,0,Math.PI*2);g.fill();g.beginPath();g.arc(50,74,14,Math.PI*1.15,Math.PI*1.85);g.stroke();break;
+    case 'net':g.strokeRect(10,24,80,60);g.lineWidth=3;for(let x=24;x<90;x+=14){g.beginPath();g.moveTo(x,24);g.lineTo(x,84);g.stroke()}for(let y=38;y<84;y+=14){g.beginPath();g.moveTo(10,y);g.lineTo(90,y);g.stroke()}break;
+    case 'bomb':g.beginPath();g.arc(44,60,30,0,Math.PI*2);g.fill();P([[62,36],[74,22]]);g.stroke();g.restore();star(cx+sz*.3,cy-sz*.34,sz*.12,col);return;
+    case 'shirt':g.restore();jersey(cx,cy,sz*.9,col,col);return;
+    case 'crown':g.restore();crown(cx,cy,sz*.86,col);return;
+    case 'trophy':P([[24,12],[76,12],[72,46]]);g.stroke();g.beginPath();g.moveTo(24,12);g.lineTo(28,46);g.quadraticCurveTo(50,66,72,46);g.stroke();g.beginPath();g.moveTo(50,62);g.lineTo(50,80);g.moveTo(32,88);g.lineTo(68,88);g.stroke();break;
+    case 'heart':g.beginPath();g.moveTo(50,88);g.bezierCurveTo(6,58,10,16,40,18);g.bezierCurveTo(46,18,50,26,50,30);g.bezierCurveTo(50,26,54,18,60,18);g.bezierCurveTo(90,16,94,58,50,88);g.fill();break;
+    case 'arm':g.strokeRect(14,30,72,40);g.font='900 34px "Chakra Petch"';g.textAlign='left';g.fillText('C',38,63);break;
+    case 'gem':P([[22,36],[36,16],[64,16],[78,36],[50,88]],true);g.stroke();P([[22,36],[78,36]]);g.stroke();P([[36,16],[50,36],[64,16]]);g.stroke();break;
+    case 'up':P([[12,80],[38,54],[54,66],[86,28]]);g.stroke();P([[64,26],[88,26],[88,50]]);g.stroke();break;
+    case 'down':P([[12,24],[38,50],[54,38],[86,76]]);g.stroke();P([[64,78],[88,78],[88,54]]);g.stroke();break;
+    case 'coin':g.beginPath();g.arc(50,50,38,0,Math.PI*2);g.stroke();g.font='900 46px "Chakra Petch"';g.textAlign='left';g.fillText('฿',33,67);break;
+    case 'clover':for(const [x,y] of [[36,34],[64,34],[36,58],[64,58]]){g.beginPath();g.arc(x,y,15,0,Math.PI*2);g.fill()}P([[50,58],[58,92]]);g.stroke();break;
+    case 'rain':g.beginPath();g.arc(36,44,16,Math.PI*.5,Math.PI*1.5);g.arc(54,32,20,Math.PI,0);g.arc(72,46,14,Math.PI*1.5,Math.PI*.5);g.closePath();g.fill();for(const x of [34,52,70]){g.beginPath();g.moveTo(x,72);g.lineTo(x-6,88);g.stroke()}break;
+    case 'clip':g.strokeRect(20,16,60,74);g.fillRect(36,8,28,16);for(const y of [42,58,74]){g.beginPath();g.moveTo(32,y);g.lineTo(68,y);g.stroke()}break;
+    case 'chart':for(const [x,h] of [[18,30],[42,52],[66,74]])g.fillRect(x,88-h,18,h);break;
+    }g.restore()};
+  return {confetti,rays,star,crown,jersey,ball,pitch,ring,icon,rnd};
+}
 async function drawSeasonFinale(se,light){
   const d=seasonData(se),M=d.managers,ins=seasonInsights(d);
-  const mvp=Object.entries(d.pl).sort((a,b)=>b[1].pts-a[1].pts)[0],tm=d.teams.filter(r=>r.p>=Math.ceil(Math.max(0,...d.teams.map(x=>x.p))*.35)).sort((a,b)=>b.ppg-a.ppg)[0],gb=ins.find(x=>x.label==='ดาวซัลโว');
-  const X=await seasonCanvas([...M.slice(0,12).map(m=>m.id),mvp&&mvp[0],gb&&gb.id],light),{K,FD,FB,W,g,rr,txt,av,trophy,header,finish}=X;
+  const plE=Object.entries(d.pl),mvp=plE.sort((a,b)=>b[1].pts-a[1].pts)[0],gb=ins.find(x=>x.label==='ดาวซัลโว'),ast=ins.find(x=>x.label==='จอมแอสซิสต์');
+  const tmMin=Math.ceil(Math.max(0,...d.teams.map(r=>r.p))*.35);
+  const teams=[...d.teams.filter(r=>r.p>=tmMin).sort((a,b)=>b.ppg-a.ppg||b.pts-a.pts),...d.teams.filter(r=>r.p<tmMin)];
+  const X=await seasonCanvas([...M.slice(0,14).map(m=>m.id),mvp&&mvp[0],gb&&gb.id,ast&&ast.id],light),{K,FD,FB,W,g,rr,txt,av,trophy,header,finish}=X,G=seasonGfx(g,K);
+  G.confetti(0,0,W,300,46,light?.55:.45);
   let y=header(74,d.closed?'จบฤดูกาล':'ตารางระหว่างซีซั่น',seasonRange(d),d);
-  if(M.length){const c=M[0];y+=10;
-    const grd=g.createLinearGradient(0,y,0,y+464);grd.addColorStop(0,K.goldSoft);grd.addColorStop(1,K.card);rr(48,y,W-96,464,28,null);g.fillStyle=grd;g.fill();rr(48,y,W-96,464,28,null,K.gold,3);
-    trophy(W/2,y+78,1,K.gold);txt(d.closed?'แชมป์ FANTASY':'จ่าฝูง FANTASY',W/2,y+150,{font:`700 28px ${FD}`,color:K.gold,align:'center'});
-    av(c.id,W/2,y+250,82,K.gold);txt(nm(c.id),W/2,y+400,{font:`700 52px ${FB}`,align:'center',max:W-160});
-    txt(`${fmt(Math.round(c.total))} แต้ม · ชนะ GW ${c.wins} ครั้ง · GW ดีสุด ${fmt(Math.round(c.best))}`,W/2,y+440,{font:`600 26px ${FB}`,color:K.muted,align:'center'});
-    y+=490;
-    const pod=[[M[1],'อันดับ 2',K.silver],[M[2],'อันดับ 3',K.bronze]].filter(x=>x[0]);const pw=(W-96-20)/2;
-    pod.forEach(([m,l,col],i)=>{const x=48+i*(pw+20);rr(x,y,pw,150,22,K.card,col,2);av(m.id,x+70,y+75,46,col);txt(l,x+134,y+50,{font:`700 22px ${FD}`,color:col});txt(nm(m.id),x+134,y+92,{font:`700 34px ${FB}`,max:pw-150});txt(fmt(Math.round(m.total))+' แต้ม',x+134,y+128,{font:`600 24px ${FB}`,color:K.muted})});
-    if(pod.length)y+=210;
-    // table
-    txt('ตารางคะแนนผู้จัดการ',48,y+10,{font:`700 34px ${FD}`});g.fillStyle=K.turf;g.fillRect(48,y+24,56,5);y+=56;
-    const C=[['GW',640],['ดีสุด',760],['เฉลี่ย',880],['แต้ม',W-72]];rr(48,y,W-96,50,12,K.card);
+  const secT=(t,col)=>{txt(t,48,y+10,{font:`700 36px ${FD}`});g.fillStyle=col||K.turf;g.fillRect(48,y+24,56,5);y+=58};
+  // ---- fantasy podium
+  if(M.length){y+=10;const H=780;
+    const grd=g.createLinearGradient(0,y,0,y+H);grd.addColorStop(0,K.goldSoft);grd.addColorStop(1,K.card);rr(48,y,W-96,H,28,null);g.fillStyle=grd;g.fill();
+    g.save();g.beginPath();g.roundRect(48,y,W-96,H,28);g.clip();G.rays(W/2,y+110,620,K.gold,20,light?.16:.12);G.confetti(60,y+10,W-120,250,40,.7);g.restore();
+    rr(48,y,W-96,H,28,null,K.gold,3);
+    trophy(W/2,y+96,1.15,K.gold);G.star(W/2-110,y+70,14,K.gold);G.star(W/2+112,y+92,10,K.gold);G.star(W/2+80,y+40,7,K.gold);
+    txt(d.closed?'แชมป์ FANTASY':'จ่าฝูง FANTASY',W/2,y+176,{font:`700 30px ${FD}`,color:K.gold,align:'center'});
+    const base=y+H-36,cols=[[M[1],1,K.silver,175,W/2-300],[M[0],0,K.gold,245,W/2],[M[2],2,K.bronze,140,W/2+300]];
+    for(const [m,rk,col,h,cx] of cols){if(!m)continue;const bw=rk===0?260:230;
+      rr(cx-bw/2,base-h,bw,h,[16,16,0,0],col);g.save();g.globalAlpha=.18;rr(cx-bw/2,base-h,bw,14,[16,16,0,0],'#fff');g.restore();
+      txt(rk+1,cx,base-h+(rk===0?100:74),{font:`700 ${rk===0?84:64}px ${FD}`,color:light?'#fff':K.bg,align:'center'});
+      const ar=rk===0?70:50,ay=base-h-ar-(rk===0?84:70);av(m.id,cx,ay,ar,col);if(rk===0)G.crown(cx,ay-ar-22,64,K.gold);
+      txt(nm(m.id),cx,base-h-26,{font:`700 ${rk===0?36:28}px ${FB}`,align:'center',max:bw+20});
+      txt(fmt(Math.round(m.total))+' แต้ม',cx,base-h+(rk===0?146:114),{font:`700 ${rk===0?26:22}px ${FB}`,color:light?'#fff':K.bg,align:'center',max:bw-10})}
+    y+=H+40}
+  // ---- team champion
+  const tc=teams[0];
+  if(tc){const H=250;rr(48,y,W-96,H,26,K.card);g.save();g.beginPath();g.roundRect(48,y,W-96,H,26);g.clip();G.pitch(48+12,y+12,W-120,H-24,K.ink,light?.07:.09);G.rays(210,y+H/2,360,tc.color,14,.14);g.restore();
+    G.jersey(210,y+H/2+14,150,tc.color,K.bibLine);G.crown(210,y+44,56,K.gold);G.star(140,y+70,10,K.gold);G.star(284,y+80,8,K.gold);
+    const x=340;txt(d.closed?'แชมป์ทีม':'ทีมนำ',x,y+64,{font:`700 26px ${FD}`,color:K.turf});txt(tc.name,x,y+124,{font:`700 56px ${FB}`,max:W-x-70});
+    txt(`${ppgTxt(tc.ppg)} แต้ม/เกม · ${tc.p} นัด`,x,y+168,{font:`600 26px ${FB}`,color:K.muted});
+    let cx=x;for(const [l,v,c] of [['ชนะ',tc.w,K.turf],['เสมอ',tc.d,K.muted],['แพ้',tc.l,K.bad],['GD',(tc.gd>0?'+':'')+tc.gd,K.ink]]){g.font=`700 22px ${FB}`;const t=`${l} ${v}`,wd=g.measureText(t).width+28;rr(cx,y+188,wd,40,20,K.card2);txt(t,cx+14,y+216,{font:`700 22px ${FB}`,color:c});cx+=wd+8}
+    y+=H+40;
+    // ---- team table
+    secT('ตารางคะแนนทีม');
+    const C=[['P',560],['W',630],['D',690],['L',750],['GD',840],['/เกม',W-72]];rr(48,y,W-96,50,12,K.card);
+    txt('#',86,y+34,{font:`700 22px ${FD}`,color:K.muted,align:'center'});txt('ทีม',190,y+34,{font:`700 22px ${FB}`,color:K.muted});for(const [l,x2] of C)txt(l,x2,y+34,{font:`700 22px ${FB}`,color:l==='/เกม'?K.turf:K.muted,align:'right'});y+=58;
+    teams.forEach((r,i)=>{const h=70,q=r.p>=tmMin;if(i===0)rr(48,y,W-96,h,12,K.goldSoft);
+      txt(q?i+1:'–',86,y+46,{font:`700 28px ${FD}`,color:i===0?K.gold:K.muted,align:'center'});G.jersey(146,y+38,44,r.color,K.bibLine);
+      txt(r.name,190,y+46,{font:`700 28px ${FB}`,max:330,color:q?K.ink:K.muted});
+      [r.p,r.w,r.d,r.l,(r.gd>0?'+':'')+r.gd,ppgTxt(r.ppg)].forEach((v,j)=>txt(v,C[j][1],y+46,{font:`${j===5?700:600} ${j===5?30:26}px ${FD}`,color:j===5?(q?K.ink:K.muted):K.muted,align:'right'}));y+=h});
+    if(teams.some(r=>r.p<tmMin)){txt(`– = ลงไม่ถึง ${tmMin} นัด ไม่นับอันดับ`,48,y+30,{font:`500 21px ${FB}`,color:K.muted});y+=40}
+    txt('เรียงตามแต้มต่อเกม (ชนะ 3 เสมอ 1)',48,y+30,{font:`500 21px ${FB}`,color:K.muted});y+=96}
+  // ---- manager table
+  if(M.length){secT('ตารางคะแนนผู้จัดการ',K.gold);
+    const C=[['GW',600],['ดีสุด',720],['เฉลี่ย',850],['แต้ม',W-72]];rr(48,y,W-96,50,12,K.card);
     txt('#',86,y+34,{font:`700 22px ${FD}`,color:K.muted,align:'center'});txt('ผู้จัดการ',130,y+34,{font:`700 22px ${FB}`,color:K.muted});for(const [l,x] of C)txt(l,x,y+34,{font:`700 22px ${FB}`,color:l==='แต้ม'?K.turf:K.muted,align:'right'});y+=58;
-    M.forEach((m,i)=>{const h=64;if(i<3)rr(48,y,W-96,h,12,i===0?K.goldSoft:K.card2);txt(i+1,86,y+42,{font:`700 28px ${FD}`,color:i===0?K.gold:i===1?K.silver:i===2?K.bronze:K.muted,align:'center'});
-      av(m.id,150,y+32,22);txt(nm(m.id),184,y+42,{font:`700 28px ${FB}`,max:400});
-      [m.wk,fmt(Math.round(m.best)),fmt(Math.round(m.total/m.wk*10)/10),fmt(Math.round(m.total))].forEach((v,j)=>txt(v,C[j][1],y+42,{font:`${j===3?700:600} ${j===3?30:26}px ${FD}`,color:j===3?K.ink:K.muted,align:'right'}));
+    const top=M[0].total||1;
+    M.forEach((m,i)=>{const h=70;if(i<3)rr(48,y,W-96,h,12,i===0?K.goldSoft:K.card2);txt(i+1,86,y+44,{font:`700 28px ${FD}`,color:i===0?K.gold:i===1?K.silver:i===2?K.bronze:K.muted,align:'center'});
+      av(m.id,150,y+35,22);txt(nm(m.id),184,y+42,{font:`700 28px ${FB}`,max:330});
+      g.save();g.globalAlpha=.85;rr(184,y+54,330*m.total/top,6,3,i===0?K.gold:K.turf);g.restore();
+      [m.wk,fmt(Math.round(m.best)),fmt(Math.round(m.total/m.wk*10)/10),fmt(Math.round(m.total))].forEach((v,j)=>txt(v,C[j][1],y+44,{font:`${j===3?700:600} ${j===3?30:26}px ${FD}`,color:j===3?K.ink:K.muted,align:'right'}));
       y+=h});
-    y+=36}
-  // mini awards
-  const minis=[tm&&{l:'ทีมแข็งสุด',n:tm.name,v:ppgTxt(tm.ppg)+' แต้ม/เกม',col:tm.color},mvp&&{l:'MVP นักเตะ',id:mvp[0],n:nm(mvp[0]),v:fmt(Math.round(mvp[1].pts))+' แต้ม'},gb&&{l:'ดาวซัลโว',id:gb.id,n:nm(gb.id),v:gb.value+' ประตู'}].filter(Boolean);
-  if(minis.length){const mw=(W-96-(minis.length-1)*16)/minis.length;minis.forEach((m,i)=>{const x=48+i*(mw+16);rr(x,y,mw,190,20,K.card);
-    txt(m.l,x+mw/2,y+40,{font:`700 22px ${FD}`,color:K.turf,align:'center'});
-    if(m.id)av(m.id,x+mw/2,y+92,32);else{g.fillStyle=m.col;g.beginPath();g.roundRect(x+mw/2-20,y+64,40,54,7);g.fill();g.strokeStyle=K.bibLine;g.lineWidth=2;g.stroke()}
-    txt(m.n,x+mw/2,y+150,{font:`700 26px ${FB}`,align:'center',max:mw-24});txt(m.v,x+mw/2,y+178,{font:`600 21px ${FB}`,color:K.muted,align:'center',max:mw-24})});y+=220}
-  txt('7s Fantasy · ลีกก๊วนบอล 7 คน',W/2,y+10,{font:`500 22px ${FB}`,color:K.muted,align:'center'});
+    y+=40}
+  // ---- player awards
+  const minis=[mvp&&{l:'MVP นักเตะ',id:mvp[0],v:fmt(Math.round(mvp[1].pts))+' แต้ม',ic:'star'},gb&&{l:'ดาวซัลโว',id:gb.id,v:gb.value+' ประตู',ic:'ball'},ast&&{l:'จอมแอสซิสต์',id:ast.id,v:ast.value+' แอสซิสต์',ic:'boot'}].filter(Boolean);
+  if(minis.length){const mw=(W-96-(minis.length-1)*16)/minis.length;minis.forEach((m,i)=>{const x=48+i*(mw+16);rr(x,y,mw,230,22,K.card);
+    G.icon(m.ic,x+mw-44,y+44,48,K.turf,K.card);
+    txt(m.l,x+24,y+48,{font:`700 22px ${FD}`,color:K.turf});av(m.id,x+mw/2,y+112,40,K.turf);
+    txt(nm(m.id),x+mw/2,y+186,{font:`700 28px ${FB}`,align:'center',max:mw-24});txt(m.v,x+mw/2,y+214,{font:`600 22px ${FB}`,color:K.muted,align:'center',max:mw-24})});y+=260}
+  G.ball(W/2-200,y+2,12,K.muted,K.bg);txt('7s Fantasy · ลีกก๊วนบอล 7 คน',W/2,y+10,{font:`500 22px ${FB}`,color:K.muted,align:'center'});G.ball(W/2+200,y+2,12,K.muted,K.bg);
   return finish(y+44);
 }
+const INS_IC={'ดาวซัลโว':'ball','จอมแอสซิสต์':'boot','คู่หูประจำซีซั่น':'link','กำแพงเหล็ก':'shield','ขาประจำสนาม':'cal','แต้มต่อนัดสูงสุด':'bolt','วันพีคที่สุด':'star','ตัวนำโชค':'clover','แฮตทริก':'flame','เท้าลั่น':'oops','แมตช์ประตูถล่ม':'net','ชนะขาดสุด':'bomb','ทีมแข็งสุด':'shirt',
+  'GW ทองคำ':'trophy','แชมป์ GW บ่อยสุด':'crown','เฉลี่ยต่อ GW สูงสุด':'chart','ขยันส่งทีมสุด':'clip','GW ฝันร้าย':'rain','ขวัญใจผู้จัดการ':'heart','กัปตันยอดนิยม':'arm','ตัวแหวกที่ปังสุด':'gem','ราคาพุ่งสุด':'up','ราคาร่วงสุด':'down','คุ้มค่าที่สุด':'coin'};
 async function drawSeasonInsights(se,light){
   const d=seasonData(se),T=seasonInsights(d);
-  const X=await seasonCanvas(T.flatMap(t=>[t.id,t.id2]),light),{K,FD,FB,W,g,rr,txt,av,header,finish}=X;
+  const X=await seasonCanvas(T.flatMap(t=>[t.id,t.id2]),light),{K,FD,FB,W,g,rr,txt,av,header,finish}=X,G=seasonGfx(g,K);
+  G.pitch(560,30,480,250,K.turf,light?.1:.12);G.ball(W-120,150,46,K.ink,K.bg);G.confetti(600,20,460,260,18,.5);
   let y=header(74,'Season Insights',seasonRange(d)+' · สถิติหลายมุมของซีซั่นนี้',d)+16;
+  // goals per GW mini chart
+  const gw=d.weeks.map(w=>({w,n:d.ms.filter(m=>m.weekId===w.id).reduce((s2,m)=>s2+score(m)[0]+score(m)[1],0),mc:d.ms.filter(m=>m.weekId===w.id).length}));
+  if(gw.length>1){const H=300;rr(48,y,W-96,H,22,K.card);txt('ประตูแต่ละ GW',80,y+50,{font:`700 28px ${FD}`});
+    const best=gw.reduce((a,b)=>b.n>a.n?b:a);txt(`มากสุด GW${gwNo(best.w)} · ${best.n} ประตู`,W-80,y+50,{font:`600 22px ${FB}`,color:K.muted,align:'right'});
+    const mx=Math.max(...gw.map(x=>x.n)),cw=(W-96-64)/gw.length,bh=170,by=y+250;
+    gw.forEach((x,i)=>{const h=Math.max(4,bh*x.n/mx),bx=80+i*cw+cw*.18,bw=cw*.64;rr(bx,by-h,bw,h,[8,8,2,2],x===best?K.gold:K.turf);
+      txt(x.n,bx+bw/2,by-h-10,{font:`700 20px ${FD}`,color:x===best?K.gold:K.muted,align:'center'});txt('GW'+gwNo(x.w),bx+bw/2,by+30,{font:`600 ${gw.length>14?14:18}px ${FD}`,color:K.muted,align:'center'})});
+    y+=H+30}
   const secCol={'สนาม':K.turf,'Fantasy':K.gold,'ตลาด':K.def};
-  const tw=(W-96-20)/2,th=230;
+  const tw=(W-96-20)/2,th=240;
+  const pct=t=>{const m=String(t.value).match(/^(\d+)%$/);return m?Number(m[1])/100:null};
   for(const sec of ['สนาม','Fantasy','ตลาด']){const list=T.filter(t=>t.sec===sec);if(!list.length)continue;
-    y+=10;txt(sec==='สนาม'?'ในสนาม':sec==='Fantasy'?'เกม Fantasy':'ตลาดนักเตะ',48,y+10,{font:`700 36px ${FD}`});g.fillStyle=secCol[sec];g.fillRect(48,y+24,56,5);y+=54;
-    list.forEach((t,i)=>{const x=48+(i%2)*(tw+20),yy=y+Math.floor(i/2)*(th+20);rr(x,yy,tw,th,22,K.card);g.fillStyle=secCol[sec];g.beginPath();g.roundRect(x,yy,8,th,[22,0,0,22]);g.fill();
-      txt(t.label,x+32,yy+46,{font:`700 24px ${FB}`,color:secCol[sec],max:tw-50});
-      const vw=txt(t.value,x+32,yy+118,{font:`700 64px ${FD}`});if(t.unit)txt(t.unit,x+32+vw+12,yy+116,{font:`600 22px ${FB}`,color:K.muted,max:tw-vw-60});
-      let nx=x+32;if(t.id){av(t.id,nx+22,yy+163,22);nx+=56}else if(t.color){g.fillStyle=t.color;g.beginPath();g.roundRect(nx,yy+145,26,36,5);g.fill();g.strokeStyle=K.bibLine;g.lineWidth=1.5;g.stroke();nx+=40}
-      txt(t.name||nm(t.id),nx,yy+172,{font:`700 28px ${FB}`,max:x+tw-24-nx});
-      txt(t.detail||'',x+32,yy+208,{font:`500 21px ${FB}`,color:K.muted,max:tw-56})});
+    y+=10;G.icon(sec==='สนาม'?'ball':sec==='Fantasy'?'trophy':'coin',70,y-2,40,secCol[sec],K.bg);
+    txt(sec==='สนาม'?'ในสนาม':sec==='Fantasy'?'เกม Fantasy':'ตลาดนักเตะ',100,y+10,{font:`700 36px ${FD}`});g.fillStyle=secCol[sec];g.fillRect(100,y+24,56,5);y+=54;
+    list.forEach((t,i)=>{const x=48+(i%2)*(tw+20),yy=y+Math.floor(i/2)*(th+20),col=secCol[sec];rr(x,yy,tw,th,22,K.card);
+      g.save();g.beginPath();g.roundRect(x,yy,tw,th,22);g.clip();g.globalAlpha=light?.10:.13;g.fillStyle=col;g.beginPath();g.arc(x+tw-50,yy+60,110,0,Math.PI*2);g.fill();g.restore();
+      g.fillStyle=col;g.beginPath();g.roundRect(x,yy,8,th,[22,0,0,22]);g.fill();
+      const p=pct(t);if(p!=null){G.ring(x+tw-72,yy+76,40,p,col,light?'#DCE4DE':'#2C4034')}else if(t.label==='ราคาพุ่งสุด'||t.label==='ราคาร่วงสุด'){G.icon(t.label==='ราคาพุ่งสุด'?'up':'down',x+tw-72,yy+70,76,t.label==='ราคาพุ่งสุด'?K.turf:K.bad,K.card)}
+      else if(t.label==='ทีมแข็งสุด'&&t.color){G.jersey(x+tw-72,yy+74,80,t.color,K.bibLine)}else G.icon(INS_IC[t.label]||'star',x+tw-72,yy+70,70,col,K.card);
+      if(t.label==='ขาประจำสนาม'){const m=String(t.detail).match(/(\d+) จาก (\d+)/);if(m){const n=+m[2];for(let k=0;k<n;k++){rr(x+tw-150+k*(110/n),yy+130,110/n-3,10,3,k<+m[1]?col:K.card2)}}}
+      txt(t.label,x+32,yy+46,{font:`700 24px ${FB}`,color:col,max:tw-160});
+      const vw=txt(t.value,x+32,yy+122,{font:`700 66px ${FD}`});if(t.unit)txt(t.unit,x+32+vw+12,yy+120,{font:`600 22px ${FB}`,color:K.muted,max:tw-vw-70});
+      let nx=x+32;if(t.id){if(t.id2){av(t.id2,nx+22,yy+170,22);nx+=30}av(t.id,nx+22,yy+170,22,t.id2?K.card:null);nx+=56}else if(t.color){g.fillStyle=t.color;g.beginPath();g.roundRect(nx,yy+152,26,36,5);g.fill();g.strokeStyle=K.bibLine;g.lineWidth=1.5;g.stroke();nx+=40}
+      txt(t.name||nm(t.id),nx,yy+180,{font:`700 28px ${FB}`,max:x+tw-24-nx});
+      txt(t.detail||'',x+32,yy+216,{font:`500 21px ${FB}`,color:K.muted,max:tw-56})});
     y+=Math.ceil(list.length/2)*(th+20)+20}
-  txt('7s Fantasy · ลีกก๊วนบอล 7 คน',W/2,y+10,{font:`500 22px ${FB}`,color:K.muted,align:'center'});
+  G.ball(W/2-200,y+2,12,K.muted,K.bg);txt('7s Fantasy · ลีกก๊วนบอล 7 คน',W/2,y+10,{font:`500 22px ${FB}`,color:K.muted,align:'center'});G.ball(W/2+200,y+2,12,K.muted,K.bg);
   return finish(y+44);
 }
 function openSeasonImg(kind){const se=viewSeason();if(!seasonData(se).ms.length){toast('ซีซั่นนี้ยังไม่มีผลที่นับแต้ม',true);return}
